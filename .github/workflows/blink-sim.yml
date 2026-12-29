@@ -9,7 +9,9 @@ permissions: { contents: read }
 
 jobs:
   try:
-    runs-on: macos-26
+    # Free Macs run out at busy times: whichever kind comes first gives the answer.
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-15] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -26,6 +28,7 @@ jobs:
           codesign -f -s - Payload/Chromium.app
       - name: Open a page
         run: |
+          newest=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$newest"
           xcrun simctl list runtimes | grep iOS
           phone=$(xcrun simctl list devices available | grep -E '^ +iPhone' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | tail -1)
           xcrun simctl bootstatus "$phone" -b > /dev/null
@@ -50,4 +53,4 @@ jobs:
           done
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: shots, path: '${{ runner.temp }}/shots' }
+        with: { name: 'shots-${{ matrix.os }}', path: '${{ runner.temp }}/shots' }
