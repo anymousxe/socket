@@ -38,14 +38,14 @@ export function createCommand(app) {
   const tabRow = (id, title) => ({ letter: letterOf(app.hostnameOf(app.node(id).url), title), title, tag: app.tab(id).asleep ? 'asleep' : 'open tab', tabId: id, url: app.node(id).url });
   const matching = (s) => {
     const words = s.toLowerCase().split(/\s+/).filter(Boolean);
-    return app.commands.map((c) => { const name = c.name.toLowerCase(), hay = `${name} ${c.words ?? ''}`.split(' '); return { c, score: name.startsWith(words.join(' ')) ? 2 : words.every((w) => hay.some((x) => x.startsWith(w))) ? 1 : 0 }; }).filter((x) => x.score).sort((a, b) => b.score - a.score).map((x) => x.c);
+    return app.commands.map((c) => { const name = c.name.toLowerCase(), hay = `${name} ${c.words ?? ''}`.split(' '); return { c, score: name===words.join(' ')?3:name.startsWith(words.join(' ')) ? 2 : words.every((w) => hay.some((x) => x.startsWith(w))) ? 1 : 0 }; }).filter((x) => x.score).sort((a, b) => b.score - a.score).map((x) => x.c);
   };
   function build(untouched) {
     const s = input.value.trim(), { state } = app.store, me = app.tab();
     if (s.startsWith('>')) rows = (s.length > 1 ? matching(s.slice(1)) : app.commands).map(commandRow);
     else if (!s || untouched) {
       const tabs = state.phone.sources.includes("tabs")?state.tabs.filter((t) => t.id !== me.id && app.node(t.id).url && (!t.private || me.private)).sort((a, b) => b.lastUsed - a.lastUsed).slice(0, mode === 'all' ? 3 : 4).map((t) => tabRow(t.id, app.titleOf(t.id))):[];
-      rows = mode === 'all' ? [...tabs, ...app.commands.filter((c) => c.id !== 'side' && c.id !== 'close-tab').map(commandRow)] : [...tabs, ...state.pins.slice(0, 4).map((p) => link(p, 'pinned'))];
+      rows = mode === 'all' ? [...tabs, ...app.commands.filter((c) => c.id !== 'side' && c.id !== 'close-tab').map(commandRow)] : [...tabs, ...(state.phone.sources.includes('bookmarks')?state.pins:[]).slice(0, 4).map((p) => link(p, 'pinned'))];
       if (state.phone.sources.includes('history') && mode !== 'all' && rows.length < 5) { const have = new Set(rows.map((r) => r.url)); rows.push(...state.history.filter((n) => !have.has(n.url) && have.add(n.url)).slice(0, 5 - rows.length).map((n) => link(n, app.hostnameOf(n.url)))); }
     } else {
       const found = suggest(s, state, { limit: 8 });

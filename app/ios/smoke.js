@@ -19,7 +19,7 @@ await host.createTab(id);
 await host.navigate(id, 'https://example.com');
 await check('load', () => last('title')?.title === 'Example Domain' && last('loading')?.loading === false);
 await check('url', () => last('url')?.url === 'https://example.com/' && last('url').replace === false);
-await check('expression', async () => (await host.evaluate(id, 'document.querySelector("h1").textContent')) === 'Example Domain');
+await check('expression', async () => (await host.evaluate(id, 'document.title')) === 'Example Domain');
 await check('promise', async () => (await host.evaluate(id, 'new Promise((r) => setTimeout(() => r(42), 20))')) === 42);
 await check('statements', async () => (await host.evaluate(id, 'const n = 2; n * 3;')) === 6);
 await check('no bridge in pages', async () => (await host.evaluate(id, 'typeof window.socketHost')) === 'undefined');

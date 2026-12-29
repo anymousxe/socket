@@ -37,9 +37,9 @@ export function bookmarksHTML(items){
   return lines.concat('</DL><p>').join('\n');
 }
 
-export function collections(app,{panel,sheet,button,row,attempt,esc,refresh}){
+export function collections(app,{panel,sheet,button,row,attempt,refresh}){
   const {store,host}=app,s=store.state,p=()=>s.phone;
-  app.exportMarks=async()=>await host.saveFile('bookmarks.html',bookmarksHTML(s.bookmarks,esc))?'Exported':'Cancelled';
+  app.exportMarks=async()=>await host.saveFile('bookmarks.html',bookmarksHTML(s.bookmarks))?'Exported':'Cancelled';
   app.importMarks=async()=>{
     const file=await host.openFile('bookmarks');if(!file)return;
     const data=readBookmarks(file.text);
@@ -143,7 +143,7 @@ export function collections(app,{panel,sheet,button,row,attempt,esc,refresh}){
       let n=1;while(p().groups.some(g=>g.id==='g'+n))n++;
       const group={id:'g'+n,name:input.value.trim()};store.updatePhone({groups:[...p().groups,group]});move(group.id);
     }),t.group&&row('Leave group',()=>move(null)));
-    for(const g of p().groups){
+    for(const g of p().groups){ 
       const ids=s.tabs.filter(x=>x.group===g.id).map(x=>x.id);
       const del=button('Close',()=>{
         del.textContent='Confirm';del.onclick=()=>{
@@ -151,9 +151,9 @@ export function collections(app,{panel,sheet,button,row,attempt,esc,refresh}){
           app.feedback('Closed '+g.name,'Undo',()=>{undo();app.activate(app.currentId())});
         };
       });
-      sheet.append(line(row(g.name,()=>move(g.id),ids.length),del));
+      sheet.append(line(row(g.name,()=>move(g.id),ids.length),button(g.collapsed?'Expand':'Fold',()=>{app.collapse(g);app.dock.close()}),del));
     }
     input.focus();
   };
-  app.collapse=group=>store.updatePhone({groups:p().groups.map(g=>g===group?{...g,collapsed:!g.collapsed}:g)});
+  app.collapse=group=>group&&store.updatePhone({groups:p().groups.map(g=>g===group?{...g,collapsed:!g.collapsed}:g)});
 }

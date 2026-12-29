@@ -9,6 +9,7 @@ files:
   - core/**/*.js
   - dist/desktop.html
   - assets/icon.png
+  - assets/icon.ico
   - package.json
 electronLanguages: [en-US]
 electronFuses:

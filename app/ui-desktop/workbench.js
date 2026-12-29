@@ -24,7 +24,7 @@ async function attempt(el,action){
   finally{el.disabled=false}
 }
 export async function install(app){
-  const {host,store,book,render}=app,S=store.state,P=()=>S.phone,update=p=>store.updatePhone(p);
+  const {host,book,render}=app;let {store}=app,S=store.state;const P=()=>S.phone,update=p=>store.updatePhone(p);
   let info;
   try{info=await host.info?.()}catch{}
   const safe=info?.secrets===true,logins=safe&&host.logins;
@@ -49,7 +49,7 @@ export async function install(app){
     panel(title);sheet.innerHTML=html;$('h2',sheet)?.remove();
     $('[data-act=closeSheet]',sheet).onclick=close;ready?.();
   };
-  app.archive=()=>{if(!app.split)store.archiveOld().forEach(app.dispose)};
+  app.archive=() =>{if(!app.split)store.archiveOld().forEach(app.dispose)};
   setInterval(()=>{app.archive();render()},60000);
   const cover=k=>app.stage.hold(k),uncover=k=>app.stage.release(k);
   const arcade=$('#arcade'),player=$('#player');
@@ -70,20 +70,27 @@ export async function install(app){
   };
   const tools=app.controls=controls({$,esc,host,store:()=>store,openSheet,closeSheet:close,sheet,report,buzz:noop,unload:app.unload,chrome:render,
     land:(_,fn)=>{fn();app.activate(app.currentId())},closeTab:app.closeTab,ask:(q,_,ctx)=>queueMicrotask(()=>ask(q,ctx))});
-  collections(app,{panel,sheet,button,row,attempt,esc,refresh});
+  app.rebind=()=>{
+    store=app.store;S=store.state;login=null;stamp='';lastFocus=false;
+    feedback.hidden=true;capsule.classList.remove('responding');
+    collections(app,{panel,sheet,button,row,attempt,refresh});
+  };
+  app.rebind();
   const gear=$('[title^="Settings"]',$('#side'));
   const profile=()=>app.settings('Profile');
   const shortcuts=h('div',{id:'shortcuts'});
   $('.side-head').after(shortcuts);
   const quick=(ic,name,action)=>iconButton(ic,name,action);
   const user=quick('gear','Profiles',profile);
-  shortcuts.append(quick('search','Search tabs',()=>app.tabs()),quick('star','Library',()=>app.library('bookmarks')),quick('bolt','Tools',()=>menu()),user);
+  const askButton=quick('bolt','Ask',()=>ask());
+  askButton.hidden=true;
+  shortcuts.append(quick('search','Search tabs',()=>app.tabs()),quick('star','Library',()=>app.library('bookmarks')),quick('bolt','Tools',()=>menu()),askButton,user);
   const bar=$('#shelf');
   const setDefault=()=>host.makeDefault();
   function shelf(){
     const id=app.currentId();
     if(login&&login.id!==id)login=null;
-    const hash=JSON.stringify([app.prefs.bar&&S.bookmarks,login,defaultPrompt,app.settingUp]);
+    const hash=JSON.stringify([app.dock.name,app.prefs.bar&&S.bookmarks,login,defaultPrompt,app.settingUp]);
     if(hash!==stamp){
       stamp=hash;bar.replaceChildren();
       const dismiss=()=>{if(login)login=null;else defaultPrompt=false;render()};
@@ -92,7 +99,7 @@ export async function install(app){
           const r=await logins.save(id);if(!r)return 'No login found';dismiss();report(r.updated?'Login updated':'Login saved');
         }));
         bar.append(h('span',{},'Save login?  ',login.username,' · ',login.site),save,button('No thanks',dismiss));
-      }else if(defaultPrompt&&!app.settingUp){
+      }else if(defaultPrompt&&!app.settingUp&&!app.dock.name){
         bar.append(h('span',{},'Make Socket your default browser?'),button('Choose Socket',e=>attempt(e.currentTarget,async()=>{await setDefault();dismiss()})),button('No thanks',dismiss));
       }else if(app.prefs.bar){
         bar.append(button('Bookmarks',()=>app.library('bookmarks')));
@@ -110,16 +117,16 @@ export async function install(app){
     reduce(p.reduced);root.dataset.finish=p.variant;root.style.setProperty('--reading',(p.size-2)+'px');
     const name=book.list[book.active].name;
     if(user.dataset.name!==name){user.innerHTML=portrait(name);user.dataset.name=name;user.title='Profiles · '+name}
-    shelf();options.style.left=app.stage.sideWidth()+18+'px';
+    askButton.hidden=!ready();shelf();options.style.left=app.stage.sideWidth()+18+'px';
     if(lastFocus&&p.focus.until<=Date.now())app.stage.visible().forEach(app.ensure);
     lastFocus=p.focus.until>Date.now();
   };
-  if(host.isDefault&&host.makeDefault){
-    try{
-      if(!localStorage.getItem('socket-default-asked')&&!await host.isDefault()){
-        localStorage.setItem('socket-default-asked','yes');defaultPrompt=true;
-      }
-    }catch{}
+  // Asked once, a while after the first pages, and never in the way of starting up.
+  if(host.isDefault&&host.makeDefault&&(info?.packaged||host.platform==='mock')&&!localStorage.getItem('socket-default-asked')){
+    setTimeout(async()=>{
+      if(app.settingUp||await host.isDefault().catch(()=>true))return;
+      localStorage.setItem('socket-default-asked','yes');defaultPrompt=true;render();
+    },host.platform==='mock'?0:90000);
   }
   if(logins)host.on('login',event=>{if(event.id===app.currentId()&&!app.tab().private){login=event;render()}});
   if(host.mute)host.on('audio',({id,playing,muted})=>{if(app.has(id)){Object.assign(app.fact(id),{playing,muted});render()}});
@@ -136,6 +143,7 @@ export async function install(app){
     desktop:{pages,ai:!!host.ai,about:'Socket '+(info?.version||'')+' · '+(info?.os||'desktop'),bar:()=>app.prefs.bar,toggleBar(){app.prefs.bar=!app.prefs.bar;app.keep();render()}}});
   if(safe)await prefs.init();
   const ready=()=>safe&&prefs.ready();
+  askButton.textContent='Ask';
   const filter=h('input',{type:'search',placeholder:'Find a setting','aria-label':'Find a setting'}),links=h('div');
   nav.append(h('h1',{},'Settings'),filter,links);
   function matches(q){
@@ -176,7 +184,7 @@ export async function install(app){
     const body=$('.under',el);if(!body)return;
     const act=(label,fn)=>row(label,e=>attempt(e.currentTarget,fn));
     if(section==='Keys'){
-      const keys=[['Address','Ctrl L / Alt D / F6'],['Commands','Ctrl K'],['Back / forward','Alt ← / →'],['Reload','Ctrl R / F5'],['Cycle tabs','Ctrl (Shift) Tab'],['Next / previous','Ctrl PgDn / PgUp'],['Choose tab','Ctrl 1–9'],['Move tab in strip','Alt ↑ / ↓'],['Close tab','Ctrl F4'],['Split view','Ctrl \\'],['Open beside / new / background','Ctrl / Alt / Shift Enter'],['Close panel','Esc'],...app.commands.filter(c=>c.keys).map(c=>[c.name,c.keys])];
+      const keys=[['Full screen','F11'],['Address','Ctrl L / Alt D / F6'],['Commands','Ctrl K'],['Back / forward','Alt ← / →'],['Reload','Ctrl R / F5'],['Cycle tabs','Ctrl (Shift) Tab'],['Next / previous','Ctrl PgDn / PgUp'],['Choose tab','Ctrl 1–9'],['Move tab in strip','Alt ↑ / ↓'],['Close tab','Ctrl F4'],['Split view','Ctrl \\'],['Open beside / new / background','Ctrl / Alt / Shift Enter'],['Close panel','Esc'],...app.commands.filter(c=>c.keys).map(c=>[c.name,c.keys])];
       body.append(...keys.map(([n,k])=>h('div',{class:'pick'},n,h('kbd',{},k))));
     }
     if(section==='About'&&host.makeDefault)body.prepend(act('Make Socket the default browser',async()=>{await setDefault();return 'Default browser preferences opened'}));
@@ -213,7 +221,7 @@ export async function install(app){
       if(['available','ready'].includes(version.state))body.append(act('Install and restart',async()=>{await host.update.install();return 'Installing…'}));
     }
   }
-  if(host.update&&info?.packaged)host.update.check().then(updates).catch(()=>updates());
+  if(host.update&&info?.packaged) host.update.check().then(updates).catch(()=>updates());
   function ask(q='',context=null,history=[]){
     if(!ready())return app.settings('Ask');
     const p=P(),input=h('textarea',{placeholder:'Ask a question','aria-label':'Question',maxlength:4000}),answer=h('div',{class:'reply','aria-live':'polite'});
@@ -299,7 +307,7 @@ export async function install(app){
       const search=rows.find(r=>r.icon==='search'&&r.url);if(search)search.title='Search for '+text+' instead';
     }else{
       if(ready())rows.splice(P().askDefault&&/^(how|who|what|when|where|why|can|is|does)\b|\?$/i.test(text)?0:1,0,{icon:'bolt',title:'Ask · '+text,run:()=>ask(text)});
-      if(mode==='all'&&text.length>1)rows.splice(rows[0]?.command?1:0,0,...matches(text).slice(0,3).map(x=>({icon:'gear',title:x.label,tag:'Settings · '+x.page,run:()=>app.settings(x.page,x.label)})));
+      if(mode==='all'&&text.length>1)rows.splice(rows[0]?.command?1:0,0,...matches(text).slice(0,3).map(x=>({icon:'gear',title:x.label,tag:'Settings · '+x.page,command:true,run:()=>app.settings(x.page,x.label)})));
     }
     return rows;
   };
@@ -310,6 +318,8 @@ export async function install(app){
     pane.refresh=()=>{
       const next=JSON.stringify([app.homeVersion,P().greeting,P().dots,P().widgets,S.pins,S.bookmarks,S.later,S.history.slice(0,6),app.tab(id).private]);
       if(hash!==next){hash=next;w.redraw(app.tab(id).private)}
+      const cv=$('canvas.field',page);
+      if(cv?.field&&(cv.clientWidth!==cv.field.w||cv.clientHeight!==cv.field.h))cv.field.size();
       w.tick();
     };
     page.onclick=page.onauxclick=e=>{

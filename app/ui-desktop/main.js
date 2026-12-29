@@ -56,6 +56,7 @@ const shotSoon = (id) => setTimeout(async () => {
 let queued = false;
 app.render = () => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; draw(); }); };
 function draw() {
+  if(app.switching)return;
   if (app.split && !(app.has(app.split.a) && app.has(app.split.b))) app.split = null;
   document.documentElement.dataset.theme = theme();
   app.layout();app.trace.follow();
@@ -159,7 +160,7 @@ app.go = (id, url) => {
 /** where: 'here' | 'tab' | 'background' | 'beside' */
 app.open = (url, where = 'here') => {
   const id = app.currentId();
-  if(!isWeb(url))return;
+  if(!isWeb(url)) return;
   if(app.store.state.phone.strip){
     const clean=cleanUrl(url);
     if(clean!==url&&!app.tab().private){
@@ -268,7 +269,7 @@ app.resetFuse = (name) => { for (const map of [spent.used, spent.extra, secret.u
 const keepFuse = saveSoon; function saveSoon(){save()}
 const blowing = new Set();
 setInterval(() => {
-  if (document.hidden || !app.stage) return;
+  if (document.hidden || !app.stage || app.switching) return;
   if (spent.day !== today()) { Object.assign(spent, empty()); Object.assign(secret, empty()); }
   const seen = new Set();
   for (const id of app.stage.visible()) {
@@ -318,7 +319,7 @@ const plain = {
   'next-tab': () => app.cycle(1), 'prev-tab': () => app.cycle(-1),
 };
 app.run = (name) => {
-  if (app.settingUp) return;
+  if (app.settingUp||app.switching) return;
   app.strip.closeMenu(); if (name !== 'find') app.top.closeFind();
   if (name !== 'command-bar' && name !== 'focus-address') app.command.close();
   if (name !== 'trace' && !['next-tab', 'prev-tab'].includes(name)) app.trace.close();
@@ -330,7 +331,7 @@ const KEYS = {
   'c+f': 'find', 'cs+b': 'breakers', 'c+b': 'side', 'c+d': 'bookmark', 'c+h': 'library', 'c+,': 'settings', 'cs+c': 'copy',
 };
 addEventListener('keydown', (e) => {
-  if (app.settingUp) return;
+  if (app.settingUp||app.switching) return;
   const mod = (e.ctrlKey || e.metaKey ? 'c' : '') + (e.altKey ? 'a' : '') + (e.shiftKey ? 's' : '');
   const name = KEYS[`${mod}+${e.key.toLowerCase()}`];
   if (name) { e.preventDefault(); return app.run(name); }
@@ -392,22 +393,45 @@ addEventListener('pagehide', () => saveTimer && flush());
 /* ---------- start ---------- */
 async function start() {
   const book=app.book=desktopProfiles(await quiet(host.load()),legacy('socket-desktop'),legacy('socket-fuse'));
-  const current=book.list[book.active];
-  app.store=current.store;Object.assign(prefs,current.desktop);current.desktop=prefs;
-  spent=current.burn;if(spent.day!==today())Object.assign(spent,empty());
+  let unsubscribe;
+  function bindProfile(){
+    const current=book.list[book.active];
+    app.store=current.store;
+    Object.assign(prefs,current.desktop);current.desktop=prefs;
+    spent=current.burn;if(spent.day!==today())Object.assign(spent,empty());
+    unsubscribe=app.store.subscribe(()=>{save();app.render()});
+  }
+  bindProfile();
   app.change=async(index,remove=false)=>{
-    if(app.switching)return;
+    if(app.switching||!book.list[index])return;
+    if(index===book.active)return app.hideSettings();
     app.switching=true;
-    const next=book.list[index];if(remove)book.list.splice(book.active,1);
-    book.active=book.list.indexOf(next);
-    await flush();
-    await Promise.all([...live].map(id=>quiet(host.destroyTab(id))));
-    location.reload();
+    const before=book.list[book.active],next=book.list[index];
+    const list=book.list.filter(p=>!remove||p!==before),active=list.indexOf(next);
+    try{
+      await host.save(serializeProfiles({...book,list,active}));
+    }catch{
+      app.switching=false;app.feedback('Couldn’t save the profile. Check disk space.');return;
+    }
+    document.body.inert=true;
+    try{
+      unsubscribe();app.command.close();app.trace.close();app.dock.close();app.top.closeFind();
+      app.split=null;app.zapping=null;slept=[];blowing.clear();
+      Object.assign(secret,empty());
+      const old=app.store.state.tabs.map(t=>t.id);
+      live.clear();facts.clear();thumbs.clear();dreams.clear();
+      await Promise.all(old.map(id=>quiet(host.destroyTab(id))));
+      before.desktop={...prefs};before.store=createStore(before.store.serialize());
+      book.list=list;book.active=active;bindProfile();
+      app.strip.reset();app.stage.reset();app.rebind();app.archive();
+      await app.pushBlocking();
+      app.hideSettings();app.activate(app.currentId());save();
+    }finally{app.switching=false;document.body.inert=false}
   };
   app.unload=cutPower;app.ensure=ensure;
   app.dispose=id=>{live.delete(id);facts.delete(id);dreams.delete(id);quiet(host.destroyTab(id))};
-  app.keys=KEYS;
-  app.store.subscribe(() => { save(); app.render(); });
+
+
   const { state } = app.store;
   for (const t of state.tabs) if (t.id !== state.currentId && !t.asleep && app.node(t.id).url) app.store.sleepTab(t.id); // restored tabs stay cold until you want them
   await app.pushBlocking();

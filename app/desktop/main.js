@@ -210,7 +210,7 @@ function createWindow() {
   window = new BrowserWindow({
     name: 'main', windowStatePersistence: true,
     width: 1280, height: 820, minWidth: 720, minHeight: 480, show: false,
-    title: 'Socket', ...(process.platform === 'linux' ? { icon: path.join(here, '..', 'assets', 'icon.png') } : {}), backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#ffffff',
+    title: 'Socket', icon: path.join(here, '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'), backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#ffffff',
     titleBarStyle: 'hidden', ...(process.platform === 'darwin' ? {} : { titleBarOverlay: BAR }),
     webPreferences: {
       session: ses, preload: path.join(here, 'preload.cjs'),
@@ -231,7 +231,12 @@ function createWindow() {
     if (input.key === 'F11') { event.preventDefault(); window.setFullScreen(!window.isFullScreen()); }
     if (input.key === 'F12' && !app.isPackaged) { event.preventDefault(); contents.toggleDevTools(); }
   });
-  contents.on('did-finish-load', () => { uiReady = true; openLinks(waitingLinks.splice(0)); });
+  contents.on('did-finish-load', () => {
+    uiReady = true;
+    openLinks(waitingLinks.splice(0));
+    // Only now: at start they would hold up the window itself.
+    filters.start(10_000).catch(() => {});
+  });
   contents.on('render-process-gone', (_event, { reason }) => {
     if (reason === 'clean-exit' || quitting) return;
     uiReady = false;
@@ -278,6 +283,5 @@ else {
     Menu.setApplicationMenu(null);   // its hidden shortcuts would close and reload the interface
     readSettings(await storage.load());   // so the first frame already has the right colour
     createWindow();
-    filters.start().catch(() => {});
   });
 }

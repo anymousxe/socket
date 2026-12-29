@@ -82,8 +82,8 @@ export function createStage(app) {
       if (!pane) { pane = { el: h('section', { data: { id } }) }; pane.el.addEventListener('pointerdown', () => focus(id), true); panes.set(id, pane); root.append(pane.el); }
       const k = kind(id), want = k === 'error' ? `error ${app.fact(id).error.url}` : k;
       if (pane.want !== want) { fill(pane, id, want); pane.el.className = `pane ${k}`; }
-      pane.refresh?.();
       Object.assign(pane.el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+      pane.refresh?.();
       pane.el.classList.toggle('focus', rs.size > 1 && id === current);
       pane.el.setAttribute('aria-label', app.titleOf(id));
     }
@@ -129,8 +129,6 @@ export function createStage(app) {
   }
   const endAim = () => { zone?.remove(); zone = null; };
 
-  return { update, again, area, rects, visible, kind, hold, release, held: () => holds.size > 0, showing: (id) => visible().includes(id) && !holds.size, focus, aimAt, endAim, burst: (id) => panes.get(id)?.field?.burst(), sideWidth };
+  return { reset(){for(const p of panes.values())p.el.remove();panes.clear();lastViews=''}, update, again, area, rects, visible, kind, hold, release, held: () => holds.size > 0, showing: (id) => visible().includes(id) && !holds.size, focus, aimAt, endAim, burst: (id) => panes.get(id)?.el.querySelector('canvas.field')?.field?.burst(), sideWidth };
 }
 
-/* ---------- start page ---------- */
-const greeting = () => { const n = new Date().getHours(); return n < 5 ? 'Up late?' : n < 12 ? 'Morning.' : n < 18 ? 'Afternoon.' : 'Evening.'; };

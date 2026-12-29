@@ -325,7 +325,22 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:26px;m
 .portrait{fill:currentColor;stroke:none;shape-rendering:crispEdges;width:34px}
 .available{position:relative}.available:after{content:'';width:7px;height:7px;position:absolute;right:1px;top:2px;background:currentColor;border-radius:50%}
 .plug .group-label,.audio{font:11px var(--mono);max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px;background:var(--s3);color:var(--tx);border-radius:4px}
-.rail .group-label,.rail .audio{display:none}
+.rail .group-label{display:none}
+.rail .plug:has(.audio:not([hidden])) .letter{display:none}
+.rail .audio{max-width:100%;font-size:14px}
+#shortcuts [title=Ask]{font-weight:700;font-size:13px}
+.controls .found *{color:inherit}
+.controls .found .seg,.controls .found .seg *{color:var(--tx)}
+.controls .found .seg [aria-checked=true]{color:var(--inv)}
+#options .title{width:min(100%,calc(710px + 6vw));margin-inline:auto}
+#options .step3{justify-content:flex-end}
+#options .swatch{display:inline-flex;margin-right:5px}
+.swatch i{width:7px;height:11px;background:black;border:1px solid #888}.swatch i+i{background:white}.swatch.paper i{background:#777}.swatch.paper i+i{background:#ddd}
+#options .setting .seg button{white-space:nowrap}
+#options .setting .choice{flex-wrap:wrap}
+.fusebox .pill{display:block;margin-top:14px}
+.controls label input[type=checkbox]{margin-right:6px}
+@media(min-width:1050px){.side-foot [title^=Settings]{width:auto;padding-inline:6px;display:flex;gap:5px}.side-foot [title^=Settings]:after{content:'Settings';font-weight:600}.rail .side-foot [title^=Settings]:after{content:none}.side-foot .load{min-width:0;overflow:hidden}}
 @media(max-width:940px){#top{gap:3px}.nav,.tools{gap:0}#top .ib{width:28px}#top .capsule .ib[title^=Copy]{display:none}}
 #options{position:fixed;inset:52px 10px 10px 220px;z-index:10;background:var(--s1);display:grid;grid-template-columns:clamp(166px,19vw,255px) 1fr;overflow:hidden;border-radius:14px}
 #options nav{background:var(--s2);padding:20px 14px;overflow:auto}
@@ -333,7 +348,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:26px;m
 #options nav input{margin-bottom:12px;background:var(--s1)}
 #options nav button{display:block;text-align:left;padding:8px 12px;border-radius:6px;width:100%;overflow-wrap:anywhere;font-weight:600}
 #options nav button:hover,.controls button:hover,.workspace button:hover,#shelf button:hover,.game:hover,#player button:hover{background:var(--s3)}
-#options nav [aria-current=true],.controls .seg button[aria-checked=true],.controls [aria-pressed=true],.controls .go,.controls .found,.entries .dropping{color:var(--inv);background:var(--tx)}
+#options nav button[aria-current=true],.controls .seg button[aria-checked=true],.controls [aria-pressed=true],.controls .go,.controls .found,.entries .dropping{color:var(--inv);background:var(--tx)}
 #options article{display:flex;flex-direction:column;min-width:0;min-height:0}
 .controls .title,#arcade .title{padding:20px clamp(14px,3vw,50px) 10px;justify-content:space-between}
 .controls .title h2,#arcade h2{font:800 34px/1 var(--display);letter-spacing:-1px;outline:0}
@@ -394,8 +409,8 @@ input{accent-color:var(--tx)}
 .workspace .pin img{width:100%;border-radius:inherit}
 .vacant{opacity:.6}.vacant svg{fill:currentColor;stroke:none}
 .workspace .leftoff{display:grid;width:100%}.leftoff span{flex:1}
-.meter{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font:12px var(--mono);margin-top:15px}
-.meter i{width:100%;display:flex;gap:3px}.meter s{background:var(--s3);height:18px;flex:1}.meter .lit{background:var(--tx)}
+.widget .meter{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font:12px var(--mono);margin-top:15px}
+.widget .meter i{width:100%;display:flex;gap:3px}.widget .meter s{background:var(--s3);height:18px;flex:1}.widget .meter .lit{background:var(--tx)}
 .widget output{display:block;font:24px var(--mono);margin:10px 0}
 .widget .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
 .widget .keys button,.widget .line button,.editdesk button,.addparts button{background:var(--s2)}

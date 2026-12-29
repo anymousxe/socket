@@ -1,7 +1,7 @@
 // Run with the installed Electron from app/. Isolated, in-memory partitions.
 const {app,BrowserWindow}=require('electron');
 const fs=require('node:fs'),path=require('node:path');
-const out=path.join(process.env.LOCALAPPDATA,'Temp','socket-v2-shots');
+const out=path.join(require("node:os").tmpdir(),"socket-v2-shots");
 fs.mkdirSync(out,{recursive:true});
 app.commandLine.appendSwitch('force-device-scale-factor','1');
 app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'socket-verification-')));app.disableHardwareAcceleration();

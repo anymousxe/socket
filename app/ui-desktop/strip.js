@@ -27,7 +27,7 @@ export function createStrip(app) {
   function makeRow(t, index) {
     const letter = h('i', { class: 'letter' }), name = h('span', { class: 'name' });
     const close = h('button', { type: 'button', class: 'x', tabindex: -1, 'aria-label': 'Close tab', on: { click: (e) => { e.stopPropagation(); app.closeTab(t.id); } } }, icon('close'));
-    const group=h('button',{class:'group-label',hidden:true,on:{click:e=>{e.stopPropagation();app.collapse(app.store.state.phone.groups.find(g=>g.id===t.group))}}});
+    const group=h('button',{class:'group-label',hidden:true,on:{click:e=>{e.stopPropagation();app.collapse(app.store.state.phone.groups.find(g=>g.id===app.tab(t.id).group))}}});
     const audio=h('button',{class:'audio',hidden:true,on:{click:e=>{e.stopPropagation();app.host.mute(t.id,!app.fact(t.id).muted).catch(()=>app.feedback('Couldn’t change audio'))}}});
     const plug = h('div', { class: 'plug', role: 'tab', tabindex: -1 }, h('span', { class: 'prongs' }), letter, group, name, audio, close);
     const el = h('div', { class: 'row' }, h('i', { class: 'led' }), h('i', { class: 'slot' }), h('div', { class: 'bay' }, plug)), row = { el, plug, group, audio, letter, name, close, id: t.id, rest: 0, held: false };
@@ -47,6 +47,7 @@ export function createStrip(app) {
       t.asleep ? ['Plug back in', () => app.activate(id), 'bolt'] : ['Put to sleep', () => app.sleep(id), 'moon', !n.url],
       ['Open beside this page', () => app.openSplit(currentId, id), 'split', id === currentId || !!app.partner(id)],
       ['See its Trace', () => { app.activate(id); app.trace.open(); }, 'trace'],
+      ...(app.host.mute&&n.url?[[app.fact(id).muted?'Unmute':'Mute',()=>app.host.mute(id,!app.fact(id).muted).catch(()=>app.feedback('Couldn’t change audio')),'play']]:[]),
       ['Tab group…',()=>app.group(id),'side'],
       ['Duplicate', () => app.newTab({ url: n.url, isPrivate: t.private }), 'copy'],
       null,
@@ -55,9 +56,9 @@ export function createStrip(app) {
     ];
   }
   function keys(e, id) {
-    const { tabs } = app.store.state, i = tabs.findIndex((t) => t.id === id);
+    const tabs = shown(), i = tabs.findIndex((t) => t.id === id);
     const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
-    if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); app.moveTab(id, clamp(to, 0, tabs.length - 1)); }
+    if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); app.moveTab(id,app.store.state.tabs.indexOf(tabs[clamp(to,0,tabs.length-1)])); }
     else if (to !== undefined && !e.ctrlKey) { e.preventDefault(); rows.get(tabs[clamp(to, 0, tabs.length - 1)].id)?.plug.focus(); }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); app.activate(id); }
     else if (e.key === 'Delete') { e.preventDefault(); app.closeTab(id); }
@@ -145,7 +146,7 @@ export function createStrip(app) {
     if (started) { bodySpring.to({ h: height }); spareSpring.to({ y }); } else { bodySpring.set({ h: height }); spareSpring.set({ y }); started = true; }
     const awake = tabs.filter((t) => !t.asleep).length, asleep = tabs.length - awake;
     rocker.setAttribute('aria-checked', app.masterOn());
-    load.firstChild.textContent = `${awake} live`; load.lastChild.textContent = (asleep ? `${asleep} asleep` : (awake < app.store.state.settings.maxAwake ? `room for ${app.store.state.settings.maxAwake - awake}` : 'all sockets full'));
+    load.firstChild.textContent = `${awake} live`; load.lastChild.textContent = (asleep ? `${asleep} asleep` : (awake < app.store.state.settings.maxAwake ? (app.store.state.settings.maxAwake-awake)+' free' : 'full'));
     if (update.seen !== currentId) { update.seen = currentId; const top = PAD + view.findIndex((t) => t.id === currentId) * PITCH; if (top < list.scrollTop) list.scrollTop = top - PAD; else if (top + PITCH > list.scrollTop + list.clientHeight) list.scrollTop = top + PITCH + PAD - list.clientHeight; }
   }
   /** Where a cord leaves its plug. */
@@ -170,5 +171,5 @@ export function createStrip(app) {
   side.addEventListener('dragleave', (e) => { if (!side.contains(e.relatedTarget)) side.classList.remove('catching'); });
   side.addEventListener('drop', (e) => { e.preventDefault(); side.classList.remove('catching'); const text = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain')).split('\n')[0].trim(); if (text) app.submit(text, 'background'); });
 
-  return { update, anchor, fold, closeMenu: menu.close };
+  return { reset(){for(const row of rows.values())row.el.remove();rows.clear();update.seen=null},update, anchor, fold, closeMenu: menu.close };
 }

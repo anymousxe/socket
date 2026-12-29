@@ -9,7 +9,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node build.mjs && electron .",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.js\" \"desktop/*.test.js\" games/test.mjs",
     "test:shell": "electron test/shell/main.cjs",
     "dist:win": "node build.mjs && electron-builder --win --publish never",
     "dist:linux": "node build.mjs && electron-builder --linux --publish never"

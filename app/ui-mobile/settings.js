@@ -74,7 +74,7 @@ export function preferences({el,esc,host,book,current,change,theme,refresh,block
     const rules=[['sites','reset','Breakers'],['timers','unfuse','Fuse'],['zaps','unzap','Zaps']].map(([key,act,label])=>Object.keys(s[key]).map(h=>`<button class="pick" data-${act}="${esc(h)}"><span>${esc(h)}</span><small>Reset ${label}</small></button>`).join('')).join('');
     return block('On this device',(!desktop&&host.unlock?toggle('lock','App lock · Face ID',book().lock):'')+toggle('https','Upgrade typed HTTP to HTTPS')+toggle('strip','Strip tracking from links')+toggle('history','Keep history'))+
       block('Clear history',['Last hour','Today','Everything'].map((t,i)=>button('clear:'+i,t)).join('')+(host.clearSiteData?button('wipe','Clear site data','All profiles'):''))+
-      block('New sites',switches(s.settings.defaults,'data-usual="1" data-fuse')+(blink?note('For regular tabs, ad changes apply at next launch.'):''))
+      block('What new sites may use',switches(s.settings.defaults,'data-usual="1" data-fuse')+(blink?note('For regular tabs, ad changes apply at next launch.'):''))
       +(rules?block('Site exceptions',rules):'')+
       (Object.keys(P().rewire).length?block('Rewired sites',Object.keys(P().rewire).map((h,i)=>button('unwire:'+i,h,'Reset')).join('')):'');
   }
@@ -86,7 +86,7 @@ export function preferences({el,esc,host,book,current,change,theme,refresh,block
   }
   function profile(){
     const b=book();
-    return block('Switch profile',b.list.map(({name},i)=>`<button class="pick identity" data-pref="switch:${i}" aria-current="${i===b.active}">${portrait(name)}<span>${esc(name)}</span>${i===b.active?'●':''}</button>`).join('')+note('Profiles live on this phone. Website logins and API keys are shared.'))+
+    return block('Switch profile',b.list.map(({name},i)=>`<button class="pick identity" data-pref="switch:${i}" aria-current="${i===b.active}">${portrait(name)}<span>${esc(name)}</span>${i===b.active?'●':''}</button>`).join('')+note('Profiles stay on this device. Website logins and API keys are shared.'))+
       block('This profile',`<div class="own">${field('rename','Profile name',b.list[b.active].name)}${button('renameProfile','Rename')}${b.list.length>1?button('delete','Delete profile'):''}</div>`)+
       block('New profile',`<div class="own">${field('newName','New name')}${button('create','Add and switch','+')}</div>`);
   }
@@ -165,7 +165,7 @@ export function preferences({el,esc,host,book,current,change,theme,refresh,block
     if(!section&&$('.under'))homeY=filter?0:$('.under').scrollTop;
     section=pages[next]?next:'';edit=null;preview=null;run++;draw(true);
     $('h2').focus({preventScroll:true});
-    if(!desktop)move($('.under'),{transform:`translateX(${section?60:-24}%)`,opacity:0},{transform:'translateX(0)',opacity:1},{duration:240,easing:'cubic-bezier(.2,.8,.2,1)'});
+    if(!desktop)move ($('.under'),{transform:`translateX(${section?60:-24}%)`,opacity:0},{transform:'translateX(0)',opacity:1},{duration:240,easing:'cubic-bezier(.2,.8,.2,1)'});
     if(label)point(label);
   }
   // From the left edge, like everywhere else on the phone. On the first page it closes Settings.

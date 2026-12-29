@@ -51,7 +51,7 @@ export function createDock(app) {
       return { b, sync(on, jump) { if (held) return; b.setAttribute('aria-checked', on); const y = on ? 0 : THROW; if (jump) s.set({ y }); else if (s.goal.y !== y) s.to({ y }); }, key };
     });
     const range = h('input', { type: 'range', min: 0, max: FUSE.length - 1, step: 1, 'aria-label': 'Minutes a day on this site' }), fuseText = h('b', {}), fuseLeft = h('small', {});
-    const fuseBox = h('div', { class: 'fusebox' }, h('div', { class: 'line' }, h('h3', {}, 'Fuse'), fuseText), range, fuseLeft);
+    const fuseBox = h('div', { class: 'fusebox' }, h('div', { class: 'line' }, h('h3', {}, 'Fuse'), fuseText), range, fuseLeft,h('button',{class:'pill',on:{click:()=>app.run('brake')}},'Scroll brake…'));
     range.addEventListener('input', () => { const m = FUSE[range.value]; range.style.setProperty('--at', `${(range.value / (FUSE.length - 1)) * 100}%`); fuseText.textContent = m ? `${m} min a day` : 'none'; });
     range.addEventListener('change', () => { const { url } = app.node(); if (!url) return; app.resetFuse(app.hostnameOf(url)); app.store.setTimer(url, FUSE[range.value] || null); });
     const mend = h('div', { class: 'mend' });
