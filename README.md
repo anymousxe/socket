@@ -13,7 +13,7 @@ site timers, page tools, games, and a wall socket that blinks at you.
 <a href="https://github.com/anymousxe/socket/releases/latest/download/Socket-linux-x64.deb"><img src="docs/get-linux-deb.svg" alt="Download the deb package" height="70"></a>
 <a href="https://github.com/anymousxe/socket/releases/latest/download/Socket-linux-x64.rpm"><img src="docs/get-linux-rpm.svg" alt="Download the rpm package" height="70"></a>
 <br>
-<a href="#iphone"><img src="docs/get-ios-blink.svg" alt="iPhone version on Blink, being fixed" height="70"></a>
+<a href="#iphone"><img src="docs/get-ios-blink.svg" alt="iPhone version on Blink, being tested" height="70"></a>
 <a href="#iphone"><img src="docs/get-ios.svg" alt="iPhone version on WebKit" height="70"></a>
 <a href="#android"><img src="docs/get-android.svg" alt="Android version, not started yet" height="70"></a>
 <br>
@@ -49,7 +49,7 @@ On a computer you also get split view, a <kbd>Ctrl</kbd> <kbd>K</kbd> command ba
 | **Windows 10, 11** | Chromium | Ready to use. 64-bit |
 | **Linux** | Chromium | Ready to use. 64-bit |
 | **iPhone, WebKit** | Apple's WebKit | Works. Every feature, normal speed |
-| **iPhone, Blink** | Chromium's Blink | **Being fixed.** The app opens, but web pages do not load yet, so there is no download |
+| **iPhone, Blink** | Chromium's Blink | **Experimental.** Pages load on a simulator; being checked on a real iPhone before there is a download |
 | **Android** | | Not started |
 
 Windows may say it does not know the app, because it is not signed: **More info**, then **Run anyway**.
@@ -71,7 +71,7 @@ With a free Apple account the app has to be signed again every 7 days.
 
 ### How the Blink version is meant to work
 
-**State:** an experiment. On a real iPhone the app starts and Socket takes over the screen, but web pages do not load yet.
+**State:** an experiment. On a simulator pages load, tabs switch and page tools work. The same build still has to prove itself on a real iPhone.
 
 Browsers on the iPhone normally have to draw pages with Apple's WebKit. This one brings Chromium's Blink along instead.
 
@@ -82,7 +82,7 @@ Browsers on the iPhone normally have to draw pages with Apple's WebKit. This one
 - Private tabs still use WebKit, in a session that is thrown away.
 
 What that costs: heavy sites are slow, and web pages are **not sandboxed** from the app.
-That will stay true once pages load, so it will never be the version for banking. The WebKit version does not have this problem.
+So this will never be the version for banking. The WebKit version does not have this problem.
 
 ## Android
 

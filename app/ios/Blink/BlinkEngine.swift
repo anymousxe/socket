@@ -72,8 +72,23 @@ private func send(_ target: AnyObject?, _ selector: String) {
 /// What the engine app has told us so far.
 @MainActor
 private enum Chrome {
-    static weak var commands: NSObject? // KeyCommandsProvider
-    static weak var loader: NSObject? // LocationBarMediator
+    /// The engine app always makes two browsers, a normal and a private one, and the private one is made
+    /// last. Everything here has to come from the normal one: the other never has a tab.
+    static let browsers = NSHashTable<UIViewController>.weakObjects() // BrowserViewController
+    static let loaders = NSHashTable<NSObject>.weakObjects() // LocationBarMediator
+
+    static var browser: UIViewController? { browsers.allObjects.first { flag("_isOffTheRecord", of: $0) == false } }
+    static var loader: NSObject? { loaders.allObjects.first { flag("_isIncognito", of: $0) == false } }
+    /// KeyCommandsProvider
+    static var commands: NSObject? {
+        guard let browser, let slot = class_getInstanceVariable(type(of: browser), "_keyCommandsProvider") else { return nil }
+        return object_getIvar(browser, slot) as? NSObject
+    }
+
+    private static func flag(_ name: String, of object: NSObject) -> Bool? {
+        guard let slot = class_getInstanceVariable(type(of: object), name) else { return nil }
+        return Unmanaged.passUnretained(object).toOpaque().load(fromByteOffset: ivar_getOffset(slot), as: UInt8.self) != 0
+    }
     static var window: UIWindow?
     static var onURL: ((String, String?) -> Void)?
     static var onHistory: ((Bool, Bool) -> Void)?
@@ -100,6 +115,21 @@ private enum Chrome {
     }
 
     static func command(_ name: String) { send(commands, "keyCommand_\(name)") }
+
+    /// Opens an empty tab. The keyboard command would also open the engine app's own search box, and
+    /// is ignored while a new-tab animation runs. Under Socket's window that animation may never end.
+    static func openTab() {
+        let open = NSSelectorFromString("openNewTabFromOriginPoint:focusOmnibox:inheritOpener:")
+        let animating = NSSelectorFromString("setInNewTabAnimation:")
+        guard let browser, browser.responds(to: open), browser.responds(to: animating) else {
+            note("no browser to open a tab in, using the keyboard command")
+            return command("openNewRegularTab")
+        }
+        typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
+        typealias Open = @convention(c) (AnyObject, Selector, CGPoint, Bool, Bool) -> Void
+        unsafeBitCast(browser.method(for: animating), to: Set.self)(browser, animating, false)
+        unsafeBitCast(browser.method(for: open), to: Open.self)(browser, open, .zero, false, false)
+    }
 
     static func load(_ text: String) {
         let name = NSSelectorFromString("loadQuery:")
@@ -197,7 +227,7 @@ final class BlinkEngine: Engine {
     }
 
     private func waitUntil(_ ready: () -> Bool) async -> Bool {
-        for _ in 0..<40 {
+        for _ in 0..<120 {
             if ready() { return true }
             try? await Task.sleep(for: .milliseconds(30))
         }
@@ -209,7 +239,7 @@ final class BlinkEngine: Engine {
         let count = Chrome.tabCount
         let previous = EngineCalls.currentTab()
         active?.scripts.cancel()
-        Chrome.command("openNewRegularTab")
+        Chrome.openTab()
         let isOpen = await waitUntil {
             guard Chrome.tabCount > count else { return false }
             if !EngineCalls.isAvailable { return true }
@@ -220,6 +250,7 @@ final class BlinkEngine: Engine {
         // pages rely on them, switching over would mix tabs up, so then it is a failure.
         if !isOpen, Chrome.tabCount == count + 1, pages.isEmpty { EngineCalls.giveUp("the new tab could not be identified") }
         guard isOpen || (!EngineCalls.isAvailable && Chrome.tabCount > count) else {
+            note("no new tab: \(count) before, \(Chrome.tabCount) now, \(pages.count) pages, direct calls \(EngineCalls.isAvailable)")
             page.onEvent?(.failed(url: "", message: "Couldn’t open a browser tab."))
             return
         }
@@ -264,6 +295,7 @@ final class BlinkEngine: Engine {
         run {
             guard page.onEvent != nil else { return }
             guard await self.select(page) else {
+                note("cannot switch: \(Chrome.tabCount) tabs, \(self.pages.count) pages")
                 page.onEvent?(.failed(url: "", message: "Couldn’t switch browser tabs."))
                 return
             }
@@ -601,17 +633,8 @@ private enum Launcher {
     static var timer: Timer?
 
     static func installHooks() {
-        afterPointer("LocationBarMediator", "setTemplateURLService:") { Chrome.loader = $0 as? NSObject }
-        hook("KeyCommandsProvider", "initWithBrowser:") { original, name in
-            typealias Call = @convention(c) (UnsafeMutableRawPointer, Selector, UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer?
-            let block: @convention(block) (UnsafeMutableRawPointer, UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer? = { me, browser in
-                let made = unsafeBitCast(original, to: Call.self)(me, name, browser)
-                if let made {
-                    Chrome.commands = Unmanaged<AnyObject>.fromOpaque(made).takeUnretainedValue() as? NSObject
-                }
-                return made
-            }
-            return block
+        afterPointer("LocationBarMediator", "setTemplateURLService:") {
+            if let loader = $0 as? NSObject { Chrome.loaders.add(loader) }
         }
         hook("LocationBarSteadyViewMediator", "setConsumer:") { original, name in
             typealias Call = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
@@ -620,6 +643,11 @@ private enum Launcher {
                 if consumer != nil, let source = me as? NSObject { EngineCalls.tabSources.add(source) }
             }
             return block
+        }
+        after("BrowserViewController", "viewDidLoad") { controller in
+            guard let controller = controller as? UIViewController else { return }
+            Chrome.browsers.add(controller)
+            EngineCalls.tabSources.add(controller)
         }
         after("BrowserViewController", "displayTabViewIfActive") { controller in
             if let source = controller as? NSObject { EngineCalls.tabSources.add(source) }
@@ -697,7 +725,7 @@ private enum Launcher {
                 timer?.invalidate()
                 Chrome.window = under
                 // Leave exactly one engine tab, the unused one.
-                Chrome.command("openNewRegularTab")
+                Chrome.openTab()
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(500))
                     var tries = Chrome.tabCount
@@ -718,7 +746,7 @@ private enum Launcher {
                     top.makeKeyAndVisible()
                     window = top
                     Cover.lift(after: 0.7) // time for the interface to draw
-                    note("Socket is on screen")
+                    note("Socket is on screen, \(Chrome.browsers.count) browsers, \(Chrome.loaders.count) loaders, \(Chrome.tabCount) tabs")
                 }
             }
         }

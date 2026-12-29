@@ -1,0 +1,56 @@
+# Tries the Blink build of the iPhone app on a simulator. The branch carries the built library in sim/.
+name: Blink on a simulator
+
+on:
+  push: { branches: [blink-sim] }
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  try:
+    # Free Macs run out at busy times: whichever kind comes first gives the answer.
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-15] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Get the app and mark it for the simulator
+        run: |
+          name=Chromium-160.0.8184.0-sideload-1
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/base.ipa" "https://github.com/Mr-Drinking/Chromium-iOS/releases/download/chromium-160.0.8184.0-sideload-1/$name.ipa"
+          echo "e35d0d084e6114cd611766fec3b0d92ecd06dd3216f00d1c3483b3cd28bee130  $RUNNER_TEMP/base.ipa" | shasum -a 256 -c -
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" -q install pillow
+          "$RUNNER_TEMP/venv/bin/python" app/ios/blink-pack.py "$RUNNER_TEMP/base.ipa" "$RUNNER_TEMP/app.ipa" sim
+          cd "$RUNNER_TEMP" && unzip -q app.ipa && python3 "$GITHUB_WORKSPACE/app/ios/blink-to-sim.py" Payload/Chromium.app
+          for f in Payload/Chromium.app/Frameworks/*; do codesign -f -s - "$f"; done
+          codesign -f -s - Payload/Chromium.app
+      - name: Open a page
+        run: |
+          newest=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$newest"
+          xcrun simctl list runtimes | grep iOS
+          phone=$(xcrun simctl list devices available | grep -E '^ +iPhone' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | tail -1)
+          xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcrun simctl install "$phone" "$RUNNER_TEMP/Payload/Chromium.app"
+          SIMCTL_CHILD_SOCKET_SMOKE="$PWD/app/ios/smoke-blink.js" xcrun simctl launch --stdout="$RUNNER_TEMP/out.txt" --stderr="$RUNNER_TEMP/err.txt" "$phone" app.socket.browser
+          data="$(xcrun simctl get_app_container "$phone" app.socket.browser data)/Documents"
+          mkdir -p "$RUNNER_TEMP/shots"
+          for i in $(seq 1 40); do sleep 3; case $i in 2|5|10|20|30) xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/shots/$i.png" 2> /dev/null;; esac; [ -s "$data/smoke.txt" ] && break; done
+          xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/shots/last.png" 2> /dev/null
+          echo "=== socket.log"; cat "$data/socket.log" || true
+          echo "=== smoke"; cat "$data/smoke.txt" || echo "no answer"
+          echo; echo "=== err"; tail -c 6000 "$RUNNER_TEMP/err.txt" || true
+          echo "=== crashes"; ls -t ~/Library/Logs/DiagnosticReports | head -5
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/*hromium*.ips 2> /dev/null | head -1); do python3 - "$f" <<'PY'
+          import json, sys
+          _, body = open(sys.argv[1]).read().split("\n", 1); r = json.loads(body); print(r.get("exception"), r.get("termination"), r.get("asi"))
+          names = [i.get("name") for i in r["usedImages"]]
+          for t in r["threads"]:
+              if t.get("triggered"):
+                  for f in t["frames"][:30]: print(names[f["imageIndex"]], f.get("symbol"), hex(f["imageOffset"]))
+          PY
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'shots-${{ matrix.os }}', path: '${{ runner.temp }}/shots' }
