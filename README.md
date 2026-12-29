@@ -36,6 +36,8 @@ site timers, page tools, games, and a wall socket that blinks at you.
 Also: tab groups, sleeping tabs, profiles, read later, highlights, site notes, video speed, start page widgets,
 clean links without tracking, and a few things you only find by typing them. Try `mango`.
 
+<p align="center"><img src="docs/desktop-trace.png" alt="Trace: the pages of one tab, drawn as a map" width="100%"></p>
+
 On a computer you also get split view, a <kbd>Ctrl</kbd> <kbd>K</kbd> command bar, saved passwords and import from other browsers.
 
 ## Which version
@@ -54,6 +56,8 @@ On Ubuntu and its relatives take the `.deb`; the AppImage can be stopped there b
 **Not there yet:** browser extensions, sync between devices, and streaming sites that need DRM, such as Netflix.
 
 ## iPhone
+
+<p align="center"><img src="docs/phone.png" alt="The start page, arcade and settings on an iPhone" width="88%"></p>
 
 There is no App Store version. You install the file yourself with a tool such as [iloader](https://github.com/nab138/iloader):
 

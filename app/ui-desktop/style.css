@@ -437,3 +437,7 @@ input{accent-color:var(--tx)}
 .trick{position:fixed;inset:52px 0 0;z-index:70;overflow:hidden}
 .trick button{position:absolute;width:65px;top:0}.trick svg{width:100%;height:70px}
 .trick.blackout{background:#000;color:white;display:grid;place-items:center}
+.w-tasks .line{display:flex;align-items:flex-start;gap:6px}
+.w-tasks .line button:first-child{flex:1;min-width:0;justify-content:flex-start;text-align:left;padding-left:0}
+.w-tasks .line button:last-child{flex:none;width:32px;padding:0}
+.w-tasks .line input{flex:1;min-width:0;width:0}
