@@ -490,9 +490,7 @@ extension ShellController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         revealInterface()
-        #if targetEnvironment(simulator)
         runSmokeTest()
-        #endif
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -505,8 +503,7 @@ extension ShellController: WKNavigationDelegate {
         loadInterface()
     }
 
-    #if targetEnvironment(simulator)
-    /// CI drives the real bridge with ios/smoke.js. Simulator builds only.
+    /// CI drives the real bridge with a script. Only a test tool can set this variable: not a tap, a link or a page.
     private func runSmokeTest() {
         guard let path = ProcessInfo.processInfo.environment["SOCKET_SMOKE"],
               let source = try? String(contentsOfFile: path, encoding: .utf8) else { return }
@@ -519,7 +516,6 @@ extension ShellController: WKNavigationDelegate {
             try? report.write(to: URL.documentsDirectory.appending(path: "smoke.txt"), atomically: true, encoding: .utf8)
         }
     }
-    #endif
 }
 
 /// Without the previous/next/done bar above the keyboard.
