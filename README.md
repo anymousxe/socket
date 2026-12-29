@@ -16,6 +16,8 @@ site timers, page tools, games, and a wall socket that blinks at you.
 <a href="#iphone"><img src="docs/get-ios-blink.svg" alt="iPhone version on Blink, being fixed" height="70"></a>
 <a href="#iphone"><img src="docs/get-ios.svg" alt="iPhone version on WebKit" height="70"></a>
 <a href="#android"><img src="docs/get-android.svg" alt="Android version, not started yet" height="70"></a>
+<br>
+<a href="#donate"><img src="docs/donate.svg" alt="Donate" height="70"></a>
 </p>
 
 <p align="center"><img src="docs/desktop.png" alt="Socket on a computer" width="100%"></p>
@@ -119,6 +121,19 @@ The iPhone apps build on Windows, without a Mac: see [docs/iphone-build.md](docs
 | `app/desktop` | Shell for Windows and Linux (Electron) |
 | `app/ios` | Shell for the iPhone (Swift) |
 | `engine` | An attempt at building Blink ourselves. Never finished |
+
+## Donate
+
+Socket is free, without ads or tracking. If it is useful to you, you can send something to this wallet:
+
+```
+0x40A75D0cF531722181237F8b9616Fece76938e21
+```
+
+<img src="docs/donate-qr.svg" alt="QR code of the wallet address" width="180">
+
+It takes ETH and tokens such as USDC or USDT on Ethereum and compatible networks (Base, Arbitrum, Optimism, Polygon, BNB Chain).
+**Do not send Bitcoin, Solana or Tron coins here: they would be lost.** Payments cannot be undone, so compare the address first.
 
 ## Licence
 
