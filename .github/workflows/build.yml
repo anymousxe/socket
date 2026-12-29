@@ -1,0 +1,140 @@
+# Builds the engine on GitHub's free Macs. Free only while the repository is public.
+# A job stops at 6 hours, so each part saves the half-built tree for the next one.
+name: Build Socket
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  part1:
+    runs-on: macos-26
+    timeout-minutes: 360
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: stage
+        uses: ./.github/actions/stage
+        with:
+          part: 1
+  part2:
+    needs: part1
+    if: needs.part1.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 360
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: stage
+        uses: ./.github/actions/stage
+        with:
+          part: 2
+  part3:
+    needs: part2
+    if: needs.part2.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 360
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: stage
+        uses: ./.github/actions/stage
+        with:
+          part: 3
+  part4:
+    needs: part3
+    if: needs.part3.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 360
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: stage
+        uses: ./.github/actions/stage
+        with:
+          part: 4
+  part5:
+    needs: part4
+    if: needs.part4.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 360
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: stage
+        uses: ./.github/actions/stage
+        with:
+          part: 5
+  part6:
+    needs: part5
+    if: needs.part5.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 360
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: stage
+        uses: ./.github/actions/stage
+        with:
+          part: 6
+  part7:
+    needs: part6
+    if: needs.part6.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 360
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: stage
+        uses: ./.github/actions/stage
+        with:
+          part: 7
+  part8:
+    needs: part7
+    if: needs.part7.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 360
+    outputs:
+      finished: ${{ steps.stage.outputs.finished }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: stage
+        uses: ./.github/actions/stage
+        with:
+          part: 8
+  check:
+    needs: [part1, part2, part3, part4, part5, part6, part7, part8]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo '${{ toJSON(needs.*.outputs.finished) }}' | grep -q '"true"' || { echo "not finished after 8 parts, or a part failed"; exit 1; }

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Long Lead</title>
+<style>
+/*<kit.css>*/
+:root{--bg:#000;--s1:#101012;--s2:#1a1a1d;--s3:#2a2a2f;--tx:#f4f4f2;--t2:#929297;--inv:#0b0b0b;color-scheme:dark}
+:root[data-theme=light]{--bg:#f1f1ee;--s1:#fafaf8;--s2:#fff;--s3:#dfdfda;--tx:#0b0b0b;--t2:#686863;--inv:#fff;color-scheme:light}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%;touch-action:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--tx);outline-offset:1px}
+svg{display:block;flex:none}
+header{flex:none;display:flex;align-items:flex-end;gap:14px;min-height:58px;padding:10px 16px 6px}
+h1{flex:1;min-width:0;font-size:22px;line-height:1;font-weight:800;letter-spacing:-.04em;padding-bottom:2px}
+.stat{text-align:right;font:600 17px/1.1 ui-monospace,Consolas,monospace;white-space:nowrap}
+.stat small{display:block;font-size:10px;font-weight:400;color:var(--t2)}
+main{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 8px}
+footer{flex:none;display:flex;justify-content:center;gap:6px;padding:6px 8px 10px;min-height:62px}
+.btn{min-width:44px;height:44px;padding:0 14px;border-radius:22px;background:var(--s2);font-weight:600;font-size:14px;white-space:nowrap}
+.btn:active{transform:scale(.93)}
+.btn.on,.btn.solid{background:var(--tx);color:var(--inv)}
+.btn:disabled{color:var(--t2);opacity:.55}
+.board{display:grid;justify-content:center;background:var(--s1);border-radius:14px;padding:5px;gap:var(--g,2px)}
+.cell{width:var(--c);height:var(--c);display:grid;place-items:center;background:var(--s2);border-radius:18%;overflow:hidden;position:relative}
+.cell svg{width:100%;height:100%}
+.note{min-height:20px;margin-top:8px;color:var(--t2);font:12px ui-monospace,Consolas,monospace;text-align:center}
+.dots{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' fill='%23808084'%3E%3Cpath d='M0 0h1v1H0zM2 2h1v1H2z'/%3E%3C/svg%3E")}
+#end{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding:10px}
+#end[hidden]{display:none}
+#end>div{width:100%;max-width:400px;background:var(--tx);color:var(--inv);border-radius:28px;padding:20px;animation:rise .35s cubic-bezier(.2,.9,.3,1)}
+#end h2{font-size:34px;line-height:1;font-weight:800;letter-spacing:-.045em}
+#end p{margin:8px 0 16px;font-size:14px}
+#end nav{display:flex;gap:8px}
+#end .btn{flex:1;background:var(--inv);color:var(--tx)}
+#end .btn.ghost{background:none;color:var(--inv);box-shadow:inset 0 0 0 2px var(--inv)}
+@keyframes rise{from{transform:translateY(40px);opacity:0}}
+.rm *{animation:none!important;transition:none!important}
+/*</kit.css>*/
+canvas{display:block;border-radius:18px;background:var(--s1);touch-action:none}
+</style>
+</head>
+<body>
+<header><h1>Long Lead</h1></header>
+<main><canvas aria-label="Cord board"></canvas><div class="note"></div><div id="end" hidden></div></main>
+<footer></footer>
+<script>
+/*<kit.js>*/
+// Shared by every game; pack.mjs copies it into each html file.
+const $ = (s) => document.querySelector(s);
+const G = (() => {
+  const top = window.parent === window;
+  const send = (type, extra) => { if (!top) window.parent.postMessage(Object.assign({ socketGame: 1, type }, extra), '*'); };
+  let hooks = {}, started = false, pending = null, timer = 0, last = 0, endBack = null;
+  const api = { paused: false, rm: false };
+
+  const flush = () => {
+    clearTimeout(timer); timer = 0;
+    if (pending === null) return;
+    const state = pending; pending = null; last = Date.now();
+    if (JSON.stringify(state).length < 20000) send('save', { state });
+  };
+  // At most one save every 400 ms, and always the newest one.
+  api.save = (state) => { pending = state; if (!timer) timer = setTimeout(flush, Math.max(0, 400 - (Date.now() - last))); };
+  api.score = (value, best) => send('score', { value, best });
+  api.buzz = (kind) => send('haptic', { kind: kind || 'light' });
+  api.exit = () => { flush(); send('exit'); };
+
+  api.int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  api.ints = (a, len, lo, hi) => Array.isArray(a) && a.length === len && a.every((v) => api.int(v, lo, hi));
+  api.shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  api.stat = (label, value) => {
+    let el = document.getElementById('s-' + label);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'stat'; el.id = 's-' + label;
+      el.append(document.createElement('small'), document.createElement('span'));
+      el.firstChild.textContent = label;
+      $('header').append(el);
+    }
+    el.lastChild.textContent = value;
+  };
+
+  api.button = (label, fn, cls) => {
+    const b = document.createElement('button');
+    b.className = 'btn ' + (cls || ''); b.textContent = label; b.onclick = () => fn(b);
+    $('footer').append(b);
+    return b;
+  };
+
+  // A board of buttons; arrows move between them, Enter and Space press them.
+  api.grid = (parent, cols, rows, press, label) => {
+    const el = document.createElement('div');
+    el.className = 'board';
+    el.style.gridTemplateColumns = `repeat(${cols},var(--c))`;
+    const cells = [];
+    for (let i = 0; i < cols * rows; i++) {
+      const b = document.createElement('button');
+      b.className = 'cell'; b.tabIndex = i ? -1 : 0;
+      b.setAttribute('aria-label', label ? label(i) : `row ${(i / cols | 0) + 1} column ${i % cols + 1}`);
+      b.onclick = () => { focusCell(i, false); press(i); };
+      el.append(b); cells.push(b);
+    }
+    const focusCell = (i, move) => { cells.forEach((c, k) => { c.tabIndex = k === i ? 0 : -1; }); if (move) cells[i].focus(); };
+    el.addEventListener('keydown', (e) => {
+      const i = cells.indexOf(document.activeElement), x = i % cols, y = i / cols | 0;
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (i < 0 || !d) return;
+      e.preventDefault();
+      focusCell((y + d[1] + rows) % rows * cols + (x + d[0] + cols) % cols, true);
+    });
+    parent.prepend(el);
+    return { el, cells };
+  };
+
+  // Largest square cell that lets cols x rows fit inside the stage.
+  api.fit = (el, cols, rows, reserve, max) => {
+    const m = $('main'), gap = parseFloat(getComputedStyle(el).rowGap) || 0;
+    const w = m.clientWidth - 16 - 10 - gap * (cols - 1), h = m.clientHeight - 12 - 10 - gap * (rows - 1) - (reserve || 0);
+    el.style.setProperty('--c', Math.max(16, Math.floor(Math.min(w / cols, h / rows, max || 64))) + 'px');
+  };
+
+  api.end = (title, text, label, again) => {
+    api.done();
+    const box = document.createElement('div'), h = document.createElement('h2'), p = document.createElement('p'), nav = document.createElement('nav');
+    h.textContent = title; p.textContent = text;
+    const mk = (t, fn, cls) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = t; b.onclick = fn; nav.append(b); return b; };
+    const go = mk(label, () => { api.done(); again(); }, '');
+    mk('Board', () => { api.done(); }, 'ghost');
+    mk('Unplug', api.exit, 'ghost');
+    box.append(h, p, nav);
+    const end = $('#end'); end.append(box); end.hidden = false;
+    endBack = document.activeElement;
+    go.focus({ preventScroll: true });
+  };
+  api.done = () => { const end = $('#end'); if (end.hidden) return; end.hidden = true; end.textContent = ''; if (endBack && endBack.isConnected) endBack.focus(); };
+
+  api.init = (h) => {
+    hooks = h;
+    const begin = (m) => {
+      started = true;
+      document.documentElement.dataset.theme = m.theme === 'light' ? 'light' : 'dark';
+      api.rm = !!m.reducedMotion;
+      document.body.classList.toggle('rm', api.rm);
+      api.done();
+      hooks.start(m.state && typeof m.state === 'object' ? m.state : null);
+      if (hooks.resize) hooks.resize();
+    };
+    window.addEventListener('message', (e) => {
+      const m = e.data;
+      if (e.source !== window.parent || !m || m.socketGame !== 1) return;
+      if (m.type === 'start') begin(m);
+      else if (m.type === 'pause') { api.paused = true; if (hooks.pause) hooks.pause(); flush(); }
+      else if (m.type === 'resume') { api.paused = false; if (hooks.resume) hooks.resume(); }
+    });
+    window.addEventListener('resize', () => { if (started && hooks.resize) hooks.resize(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { if (!$('#end').hidden) api.done(); else api.exit(); } else if (hooks.key && !e.ctrlKey && !e.metaKey) hooks.key(e);
+    });
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    send('ready');
+    setTimeout(() => { if (!started) begin({}); }, top ? 0 : 1500);
+  };
+  return api;
+})();
+/*</kit.js>*/
+const W = 13, H = 17;
+const cv = $('canvas'), g = cv.getContext('2d');
+let cord, dir, queue, food, score = 0, best = 0, running = false, over = false, timer = 0, S = 20;
+
+const note = (t) => { $('.note').textContent = t; };
+const hud = () => { G.stat('Sockets', score); G.stat('Best', best); };
+const data = () => ({ cord, dir, food, score, best, over });
+const free = () => {
+  const used = new Set(cord), list = [];
+  for (let i = 0; i < W * H; i++) if (!used.has(i)) list.push(i);
+  return list.length ? list[Math.random() * list.length | 0] : -1;
+};
+
+function fresh() {
+  clearTimeout(timer);
+  cord = [8 * W + 6, 8 * W + 5, 8 * W + 4]; dir = 1; queue = []; score = 0; over = false; running = false;
+  food = 8 * W + 10;
+  note('Swipe or use arrows to feed out the cord');
+  hud(); draw();
+}
+
+function valid(s) {
+  if (!s || !Array.isArray(s.cord) || s.cord.length < 3 || s.cord.length > W * H) return false;
+  if (!s.cord.every((v, i) => G.int(v, 0, W * H - 1) && (!i || Math.abs(v % W - s.cord[i - 1] % W) + Math.abs((v / W | 0) - (s.cord[i - 1] / W | 0)) === 1))) return false;
+  return new Set(s.cord).size === s.cord.length && G.int(s.dir, 0, 3) && G.int(s.food, 0, W * H - 1) && !s.cord.includes(s.food) && G.int(s.score, 0, 9999) && G.int(s.best, 0, 9999);
+}
+
+function turn(d) {
+  if (over || G.paused) return;
+  const prev = queue.length ? queue[queue.length - 1] : dir;
+  if (d !== prev && (d + 2) % 4 !== prev && queue.length < 3) { queue.push(d); G.buzz('light'); }
+  if (!running && (d + 2) % 4 !== dir) go();
+}
+function go() { if (running || over || G.paused) return; running = true; note(''); tick(); }
+function halt() { running = false; clearTimeout(timer); if (!over) { note('Paused. Swipe or tap to carry on'); G.save(data()); } }
+
+function tick() {
+  timer = setTimeout(() => { step(); if (running) tick(); }, Math.max(85, 190 - score * 3));
+}
+function step() {
+  if (queue.length) dir = queue.shift();
+  const head = cord[0], x = head % W + [0, 1, 0, -1][dir], y = (head / W | 0) + [-1, 0, 1, 0][dir], n = y * W + x;
+  const eat = n === food;
+  if (x < 0 || y < 0 || x >= W || y >= H || (eat ? cord : cord.slice(0, -1)).includes(n)) return lose();
+  cord.unshift(n);
+  if (eat) {
+    score++; best = Math.max(best, score); food = free();
+    G.buzz('medium'); G.score(score, best); hud();
+    if (food < 0) return lose(true);
+  } else cord.pop();
+  draw();
+  G.save(data());
+}
+function lose(won) {
+  running = false; over = true; clearTimeout(timer);
+  G.buzz(won ? 'success' : 'medium'); G.score(score, best); G.save(data()); draw();
+  G.end(won ? 'Every outlet full' : 'Short circuit', `${score} socket${score === 1 ? '' : 's'} powered. Best ${best}.`, 'Again', fresh);
+}
+
+function size() {
+  const m = $('main');
+  S = Math.floor(Math.min((m.clientWidth - 16) / W, (m.clientHeight - 40) / H));
+  const d = Math.min(3, devicePixelRatio || 1);
+  cv.style.width = W * S + 'px'; cv.style.height = H * S + 'px';
+  cv.width = W * S * d; cv.height = H * S * d;
+  g.setTransform(d, 0, 0, d, 0, 0);
+  draw();
+}
+function draw() {
+  if (!cord) return;
+  const css = getComputedStyle(document.documentElement), tx = css.getPropertyValue('--tx').trim(), bg = css.getPropertyValue('--s1').trim(), dim = css.getPropertyValue('--s3').trim();
+  const cx = (i) => (i % W + .5) * S, cy = (i) => ((i / W | 0) + .5) * S;
+  g.clearRect(0, 0, W * S, H * S);
+  g.fillStyle = dim;
+  for (let i = 0; i < W * H; i++) g.fillRect(cx(i) - 1, cy(i) - 1, 2, 2);
+  if (food >= 0) { // a wall plate with two slots
+    const x = cx(food), y = cy(food), r = S * .48;
+    g.fillStyle = tx; box(x - r, y - r, 2 * r, 2 * r, S * .28);
+    g.fillStyle = bg;
+    box(x - r * .48, y - r * .5, r * .26, r * .7, r * .13); box(x + r * .22, y - r * .5, r * .26, r * .7, r * .13);
+    box(x - r * .17, y + r * .38, r * .34, r * .3, r * .12);
+  }
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const line = () => { g.beginPath(); cord.forEach((c, i) => g[i ? 'lineTo' : 'moveTo'](cx(c), cy(c))); g.stroke(); };
+  g.strokeStyle = tx; g.lineWidth = S * .56; line();
+  g.strokeStyle = bg; g.lineWidth = Math.max(1, S * .08); g.setLineDash([S * .08, S * .3]); line(); g.setLineDash([]);
+  // the plug at the head, two pins forward
+  g.save(); g.translate(cx(cord[0]), cy(cord[0])); g.rotate((dir - 1) * Math.PI / 2);
+  g.fillStyle = tx;
+  box(-S * .38, -S * .42, S * .66, S * .84, S * .24);
+  g.fillRect(S * .26, -S * .26, S * .26, S * .13); g.fillRect(S * .26, S * .13, S * .26, S * .13);
+  g.fillStyle = bg; box(-S * .16, -S * .2, S * .1, S * .4, S * .05);
+  g.restore();
+}
+function box(x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r);
+  g.fill();
+}
+
+let from = null;
+$('main').addEventListener('pointerdown', (e) => { if (!e.target.closest('#end')) from = [e.clientX, e.clientY, false]; });
+window.addEventListener('pointermove', (e) => {
+  if (!from) return;
+  const dx = e.clientX - from[0], dy = e.clientY - from[1];
+  if (Math.abs(dx) + Math.abs(dy) < 22) return;
+  turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
+  from = [e.clientX, e.clientY, true];
+});
+window.addEventListener('pointerup', () => { if (from && !from[2] && !over) { if (running) halt(); else go(); } from = null; });
+window.addEventListener('pointercancel', () => { from = null; });
+
+[['←', 3], ['↑', 0], ['↓', 2], ['→', 1]].forEach(([t, d]) => G.button(t, () => turn(d)).setAttribute('aria-label', 'turn ' + ['up', 'right', 'down', 'left'][d]));
+G.button('New', () => { G.done(); fresh(); G.save(data()); });
+
+G.init({
+  start(s) {
+    clearTimeout(timer);
+    if (valid(s)) {
+      ({ cord, dir, food, score, best } = s); cord = cord.slice(); over = !!s.over; queue = []; running = false;
+      if (over) { best = Math.max(best, score); const b = best; fresh(); best = b; hud(); } else { note('Saved run. Swipe or tap to carry on'); hud(); }
+    } else { best = 0; fresh(); }
+    size();
+  },
+  resize: size,
+  pause: halt,
+  key(e) {
+    const d = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3 }[e.key];
+    if (d !== undefined) { e.preventDefault(); turn(d); } else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); if (running) halt(); else go(); }
+  },
+});
+</script>
+</body>
+</html>

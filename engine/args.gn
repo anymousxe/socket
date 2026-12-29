@@ -1,0 +1,37 @@
+# Socket: Blink on a real iPhone (arm64, iOS 26+), sideloaded with a free Apple ID.
+# Needs the patches that build-on-mac.sh applies.
+target_os = "ios"
+target_cpu = "arm64"
+target_environment = "device"
+use_blink = true
+
+is_debug = false
+is_component_build = false
+dcheck_always_on = false
+symbol_level = 0
+enable_remoting = false
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+
+# iloader signs the app on the PC, so the build itself is unsigned.
+ios_enable_code_signing = false
+ios_app_bundle_id_prefix = "dev.socket"
+ios_content_shell_bundle_identifier = "dev.socket.browser"
+
+ios_enable_share_extension = false
+ios_enable_extended_share_extension = false
+ios_enable_open_extension = false
+ios_enable_credential_provider_extension = false
+ios_enable_intents_extension = false
+ios_enable_widget_kit_extension = false
+ios_enable_lockscreen_widget = false
+ios_enable_push_notification_service_extension = false
+
+# A free Apple ID cannot get extended virtual addressing, so do not reserve
+# the very large address ranges these two need.
+v8_enable_sandbox = false
+cppgc_enable_caged_heap = false
+
+# No JIT on a sideloaded app: WebAssembly runs in V8's interpreter.
+v8_enable_drumbrake = true
+v8_drumbrake_bounds_checks = true

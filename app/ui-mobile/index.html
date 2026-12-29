@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: blob:; frame-src about:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#000000">
+<title>Socket</title>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist+Mono:wght@400;500&display=swap">
+<!--CSS-->
+</head>
+<body>
+<div id="phone">
+  <div id="deck">
+    <section class="page" id="ghost" aria-hidden="true"></section>
+    <div id="shade"></div>
+    <main class="page" id="page"></main>
+  </div>
+  <svg id="cord" aria-hidden="true"></svg>
+
+  <nav id="bar" aria-label="Browser">
+    <button class="round" data-act="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+    <div id="capsule">
+      <button id="mark" data-act="menu" aria-label="Actions"></button>
+      <button id="addr" data-act="search"></button>
+      <button hidden id="feedback" aria-live="polite"></button><i id="progress"></i><i id="fuse"></i>
+    </div>
+    <button class="round" data-act="tabs" aria-label="Tabs"><span id="count"></span></button>
+  </nav>
+
+  <section class="layer" id="tabs" aria-label="Tabs"></section>
+  <section class="layer" id="trace" aria-label="Trace"></section>
+  <section class="layer" id="library" aria-label="Bookmarks and history"></section>
+  <section class="layer" id="settings" aria-label="Settings"></section>
+  <section class="layer" id="search" aria-label="Search">
+    <div id="results"></div>
+    <form id="form" autocomplete="off">
+      <div id="chips"></div>
+      <div class="row">
+        <input id="q" placeholder="Search or type a site" aria-label="Search or address" enterkeyhint="go" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false">
+        <button type="button" class="round" data-act="closeSearch" aria-label="Close search"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+      </div>
+    </form>
+  </section>
+
+  <div id="dim"></div>
+  <section id="sheet" role="dialog"></section>
+  <div id="radial" aria-label="Actions"></div>
+  <section class="layer" id="setup" aria-label="Setup"></section>
+  <section class="layer" id="answer" aria-label="Ask"></section>
+  <section class="layer" id="arcade" aria-label="Arcade"></section>
+  <section id="player" class="layer" aria-label="Game"></section>
+  <section id="locked" class="layer" role="dialog" aria-modal="true" aria-label="Locked"></section>
+</div>
+<!--JS-->
+</body>
+</html>

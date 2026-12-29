@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Nine Outlets</title>
+<style>
+/*<kit.css>*/
+:root{--bg:#000;--s1:#101012;--s2:#1a1a1d;--s3:#2a2a2f;--tx:#f4f4f2;--t2:#929297;--inv:#0b0b0b;color-scheme:dark}
+:root[data-theme=light]{--bg:#f1f1ee;--s1:#fafaf8;--s2:#fff;--s3:#dfdfda;--tx:#0b0b0b;--t2:#686863;--inv:#fff;color-scheme:light}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%;touch-action:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--tx);outline-offset:1px}
+svg{display:block;flex:none}
+header{flex:none;display:flex;align-items:flex-end;gap:14px;min-height:58px;padding:10px 16px 6px}
+h1{flex:1;min-width:0;font-size:22px;line-height:1;font-weight:800;letter-spacing:-.04em;padding-bottom:2px}
+.stat{text-align:right;font:600 17px/1.1 ui-monospace,Consolas,monospace;white-space:nowrap}
+.stat small{display:block;font-size:10px;font-weight:400;color:var(--t2)}
+main{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 8px}
+footer{flex:none;display:flex;justify-content:center;gap:6px;padding:6px 8px 10px;min-height:62px}
+.btn{min-width:44px;height:44px;padding:0 14px;border-radius:22px;background:var(--s2);font-weight:600;font-size:14px;white-space:nowrap}
+.btn:active{transform:scale(.93)}
+.btn.on,.btn.solid{background:var(--tx);color:var(--inv)}
+.btn:disabled{color:var(--t2);opacity:.55}
+.board{display:grid;justify-content:center;background:var(--s1);border-radius:14px;padding:5px;gap:var(--g,2px)}
+.cell{width:var(--c);height:var(--c);display:grid;place-items:center;background:var(--s2);border-radius:18%;overflow:hidden;position:relative}
+.cell svg{width:100%;height:100%}
+.note{min-height:20px;margin-top:8px;color:var(--t2);font:12px ui-monospace,Consolas,monospace;text-align:center}
+.dots{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' fill='%23808084'%3E%3Cpath d='M0 0h1v1H0zM2 2h1v1H2z'/%3E%3C/svg%3E")}
+#end{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding:10px}
+#end[hidden]{display:none}
+#end>div{width:100%;max-width:400px;background:var(--tx);color:var(--inv);border-radius:28px;padding:20px;animation:rise .35s cubic-bezier(.2,.9,.3,1)}
+#end h2{font-size:34px;line-height:1;font-weight:800;letter-spacing:-.045em}
+#end p{margin:8px 0 16px;font-size:14px}
+#end nav{display:flex;gap:8px}
+#end .btn{flex:1;background:var(--inv);color:var(--tx)}
+#end .btn.ghost{background:none;color:var(--inv);box-shadow:inset 0 0 0 2px var(--inv)}
+@keyframes rise{from{transform:translateY(40px);opacity:0}}
+.rm *{animation:none!important;transition:none!important}
+/*</kit.css>*/
+.board{--g:1px;background:var(--t2);padding:3px;border-radius:12px}
+.cell{border-radius:2px;background:var(--s1);font:400 calc(var(--c)*.6)/1 ui-monospace,Consolas,monospace}
+.cell:nth-child(3n):not(:nth-child(9n)){margin-right:2px}
+.cell:nth-child(n+19):nth-child(-n+27),.cell:nth-child(n+46):nth-child(-n+54){margin-bottom:2px}
+.cell.given{font-weight:800;background:var(--s3)}
+.cell.peer{background:var(--s2)}
+.cell.given.peer{background:var(--s3)}
+.cell.same{box-shadow:inset 0 0 0 2px var(--tx)}
+.cell.sel{background:var(--tx);color:var(--inv)}
+.cell.bad{text-decoration:line-through;text-decoration-thickness:2px}
+.cell i{display:grid;grid-template-columns:repeat(3,1fr);width:100%;height:100%;font:normal calc(var(--c)*.24)/1 ui-monospace,Consolas,monospace;place-items:center;color:var(--t2)}
+.cell.sel i{color:var(--inv)}
+#pad{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;width:100%;max-width:430px;margin-top:8px}
+#pad button{height:44px;border-radius:10px;background:var(--s2);font:700 20px ui-monospace,Consolas,monospace}
+#pad button:disabled{opacity:.25}
+</style>
+</head>
+<body>
+<header><h1>Nine Outlets</h1></header>
+<main><div id="pad"></div><div id="end" hidden></div></main>
+<footer></footer>
+<script>
+/*<kit.js>*/
+// Shared by every game; pack.mjs copies it into each html file.
+const $ = (s) => document.querySelector(s);
+const G = (() => {
+  const top = window.parent === window;
+  const send = (type, extra) => { if (!top) window.parent.postMessage(Object.assign({ socketGame: 1, type }, extra), '*'); };
+  let hooks = {}, started = false, pending = null, timer = 0, last = 0, endBack = null;
+  const api = { paused: false, rm: false };
+
+  const flush = () => {
+    clearTimeout(timer); timer = 0;
+    if (pending === null) return;
+    const state = pending; pending = null; last = Date.now();
+    if (JSON.stringify(state).length < 20000) send('save', { state });
+  };
+  // At most one save every 400 ms, and always the newest one.
+  api.save = (state) => { pending = state; if (!timer) timer = setTimeout(flush, Math.max(0, 400 - (Date.now() - last))); };
+  api.score = (value, best) => send('score', { value, best });
+  api.buzz = (kind) => send('haptic', { kind: kind || 'light' });
+  api.exit = () => { flush(); send('exit'); };
+
+  api.int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  api.ints = (a, len, lo, hi) => Array.isArray(a) && a.length === len && a.every((v) => api.int(v, lo, hi));
+  api.shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  api.stat = (label, value) => {
+    let el = document.getElementById('s-' + label);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'stat'; el.id = 's-' + label;
+      el.append(document.createElement('small'), document.createElement('span'));
+      el.firstChild.textContent = label;
+      $('header').append(el);
+    }
+    el.lastChild.textContent = value;
+  };
+
+  api.button = (label, fn, cls) => {
+    const b = document.createElement('button');
+    b.className = 'btn ' + (cls || ''); b.textContent = label; b.onclick = () => fn(b);
+    $('footer').append(b);
+    return b;
+  };
+
+  // A board of buttons; arrows move between them, Enter and Space press them.
+  api.grid = (parent, cols, rows, press, label) => {
+    const el = document.createElement('div');
+    el.className = 'board';
+    el.style.gridTemplateColumns = `repeat(${cols},var(--c))`;
+    const cells = [];
+    for (let i = 0; i < cols * rows; i++) {
+      const b = document.createElement('button');
+      b.className = 'cell'; b.tabIndex = i ? -1 : 0;
+      b.setAttribute('aria-label', label ? label(i) : `row ${(i / cols | 0) + 1} column ${i % cols + 1}`);
+      b.onclick = () => { focusCell(i, false); press(i); };
+      el.append(b); cells.push(b);
+    }
+    const focusCell = (i, move) => { cells.forEach((c, k) => { c.tabIndex = k === i ? 0 : -1; }); if (move) cells[i].focus(); };
+    el.addEventListener('keydown', (e) => {
+      const i = cells.indexOf(document.activeElement), x = i % cols, y = i / cols | 0;
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (i < 0 || !d) return;
+      e.preventDefault();
+      focusCell((y + d[1] + rows) % rows * cols + (x + d[0] + cols) % cols, true);
+    });
+    parent.prepend(el);
+    return { el, cells };
+  };
+
+  // Largest square cell that lets cols x rows fit inside the stage.
+  api.fit = (el, cols, rows, reserve, max) => {
+    const m = $('main'), gap = parseFloat(getComputedStyle(el).rowGap) || 0;
+    const w = m.clientWidth - 16 - 10 - gap * (cols - 1), h = m.clientHeight - 12 - 10 - gap * (rows - 1) - (reserve || 0);
+    el.style.setProperty('--c', Math.max(16, Math.floor(Math.min(w / cols, h / rows, max || 64))) + 'px');
+  };
+
+  api.end = (title, text, label, again) => {
+    api.done();
+    const box = document.createElement('div'), h = document.createElement('h2'), p = document.createElement('p'), nav = document.createElement('nav');
+    h.textContent = title; p.textContent = text;
+    const mk = (t, fn, cls) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = t; b.onclick = fn; nav.append(b); return b; };
+    const go = mk(label, () => { api.done(); again(); }, '');
+    mk('Board', () => { api.done(); }, 'ghost');
+    mk('Unplug', api.exit, 'ghost');
+    box.append(h, p, nav);
+    const end = $('#end'); end.append(box); end.hidden = false;
+    endBack = document.activeElement;
+    go.focus({ preventScroll: true });
+  };
+  api.done = () => { const end = $('#end'); if (end.hidden) return; end.hidden = true; end.textContent = ''; if (endBack && endBack.isConnected) endBack.focus(); };
+
+  api.init = (h) => {
+    hooks = h;
+    const begin = (m) => {
+      started = true;
+      document.documentElement.dataset.theme = m.theme === 'light' ? 'light' : 'dark';
+      api.rm = !!m.reducedMotion;
+      document.body.classList.toggle('rm', api.rm);
+      api.done();
+      hooks.start(m.state && typeof m.state === 'object' ? m.state : null);
+      if (hooks.resize) hooks.resize();
+    };
+    window.addEventListener('message', (e) => {
+      const m = e.data;
+      if (e.source !== window.parent || !m || m.socketGame !== 1) return;
+      if (m.type === 'start') begin(m);
+      else if (m.type === 'pause') { api.paused = true; if (hooks.pause) hooks.pause(); flush(); }
+      else if (m.type === 'resume') { api.paused = false; if (hooks.resume) hooks.resume(); }
+    });
+    window.addEventListener('resize', () => { if (started && hooks.resize) hooks.resize(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { if (!$('#end').hidden) api.done(); else api.exit(); } else if (hooks.key && !e.ctrlKey && !e.metaKey) hooks.key(e);
+    });
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    send('ready');
+    setTimeout(() => { if (!started) begin({}); }, top ? 0 : 1500);
+  };
+  return api;
+})();
+/*</kit.js>*/
+/*<rules>*/
+const box = (i) => (i / 27 | 0) * 3 + (i % 9 / 3 | 0);
+// Counts solutions up to limit, always branching on the cell with fewest choices. Fills out with the first one.
+function solve(grid, limit, out, rand) {
+  const g = grid.slice(), rows = Array(9).fill(0), cols = Array(9).fill(0), boxes = Array(9).fill(0);
+  for (let i = 0; i < 81; i++) {
+    if (!g[i]) continue;
+    const bit = 1 << g[i], r = i / 9 | 0, c = i % 9, b = box(i);
+    if ((rows[r] | cols[c] | boxes[b]) & bit) return 0;
+    rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit;
+  }
+  let found = 0;
+  (function go() {
+    let at = -1, choices = null;
+    for (let i = 0; i < 81; i++) {
+      if (g[i]) continue;
+      const used = rows[i / 9 | 0] | cols[i % 9] | boxes[box(i)], list = [];
+      for (let v = 1; v <= 9; v++) if (!(used & 1 << v)) list.push(v);
+      if (!choices || list.length < choices.length) { at = i; choices = list; if (list.length < 2) break; }
+    }
+    if (at < 0) { if (!found++ && out) out.splice(0, 81, ...g); return; }
+    if (rand) for (let i = choices.length - 1; i > 0; i--) { const j = rand() * (i + 1) | 0; [choices[i], choices[j]] = [choices[j], choices[i]]; }
+    const r = at / 9 | 0, c = at % 9, b = box(at);
+    for (const v of choices) {
+      const bit = 1 << v;
+      g[at] = v; rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit;
+      go();
+      g[at] = 0; rows[r] &= ~bit; cols[c] &= ~bit; boxes[b] &= ~bit;
+      if (found >= limit) return;
+    }
+  })();
+  return found;
+}
+// Digs holes from a full grid, keeping each hole only while the answer stays unique.
+function generate(clues, rand) {
+  const full = [];
+  solve(Array(81).fill(0), 1, full, rand);
+  const puzzle = full.slice(), order = Array.from({ length: 81 }, (_, i) => i);
+  for (let i = 80; i > 0; i--) { const j = rand() * (i + 1) | 0; [order[i], order[j]] = [order[j], order[i]]; }
+  let left = 81;
+  for (const i of order) {
+    if (left <= clues) break;
+    const keep = puzzle[i];
+    puzzle[i] = 0;
+    if (solve(puzzle, 2) === 1) left--; else puzzle[i] = keep;
+  }
+  return { puzzle, full };
+}
+/*</rules>*/
+const CLUES = [40, 32, 26], LEVELS = ['Easy', 'Fair', 'Hard'];
+let lv = 0, puzzle, grid, notes, sel = 0, noting = false, secs = 0, over = false, solved = 0, undoList = [], board;
+
+const data = () => ({ lv, puzzle, grid, notes, sel, secs, over, solved });
+const clashes = (i) => {
+  const v = grid[i];
+  return !!v && grid.some((w, k) => k !== i && w === v && (k % 9 === i % 9 || (k / 9 | 0) === (i / 9 | 0) || box(k) === box(i)));
+};
+function paint() {
+  const sv = grid[sel];
+  board.cells.forEach((c, i) => {
+    const v = grid[i];
+    let cls = 'cell';
+    if (puzzle[i]) cls += ' given';
+    if (i === sel) cls += ' sel';
+    else {
+      if (i % 9 === sel % 9 || (i / 9 | 0) === (sel / 9 | 0) || box(i) === box(sel)) cls += ' peer';
+      if (sv && v === sv) cls += ' same';
+    }
+    if (clashes(i)) cls += ' bad';
+    c.className = cls;
+    if (v) c.textContent = v;
+    else if (notes[i]) c.innerHTML = '<i>' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<b>${notes[i] & 1 << n ? n : ''}</b>`).join('') + '</i>';
+    else c.textContent = '';
+    c.setAttribute('aria-label', `row ${(i / 9 | 0) + 1} column ${i % 9 + 1}, ${v || 'empty'}`);
+  });
+  [...$('#pad').children].slice(0, 9).forEach((b, n) => { b.disabled = over || grid.filter((v) => v === n + 1).length >= 9; });
+  G.stat('Level', LEVELS[lv]);
+  G.stat('Time', `${secs / 60 | 0}:${String(secs % 60).padStart(2, '0')}`);
+}
+function enter(n) {
+  if (over || puzzle[sel]) return;
+  undoList.push([sel, grid[sel], notes[sel]]);
+  if (noting && n) { grid[sel] = 0; notes[sel] ^= 1 << n; }
+  else { grid[sel] = grid[sel] === n ? 0 : n; notes[sel] = 0; }
+  G.buzz('light');
+  if (grid.every((v, i) => v && !clashes(i))) {
+    over = true; solved++;
+    G.score(secs, solved); G.buzz('success');
+    G.end('All powered', `Solved in ${secs / 60 | 0} min ${secs % 60} s. ${solved} solved so far.`, 'Another', fresh);
+  }
+  paint(); G.save(data());
+}
+function undo() {
+  const u = undoList.pop();
+  if (!u || over) return;
+  [sel] = u; grid[u[0]] = u[1]; notes[u[0]] = u[2];
+  paint(); G.save(data());
+}
+function fresh() {
+  G.done();
+  ({ puzzle } = generate(CLUES[lv], Math.random));
+  grid = puzzle.slice(); notes = Array(81).fill(0); sel = grid.indexOf(0); secs = 0; over = false; undoList = [];
+  paint(); G.save(data());
+}
+function valid(s) {
+  return s && G.int(s.lv, 0, 2) && G.ints(s.puzzle, 81, 0, 9) && G.ints(s.grid, 81, 0, 9) && G.ints(s.notes, 81, 0, 1023) && G.int(s.sel, 0, 80) && G.int(s.secs, 0, 1e7) && G.int(s.solved, 0, 1e6)
+    && s.puzzle.every((v, i) => !v || s.grid[i] === v) && solve(s.puzzle, 2) === 1;
+}
+
+board = G.grid($('main'), 9, 9, (i) => { sel = i; paint(); });
+board.el.addEventListener('focusin', (e) => { const i = board.cells.indexOf(e.target); if (i >= 0 && i !== sel) { sel = i; paint(); } });
+for (let n = 1; n <= 9; n++) {
+  const b = document.createElement('button');
+  b.textContent = n; b.onclick = () => enter(n);
+  $('#pad').append(b);
+}
+const erase = document.createElement('button');
+erase.textContent = '⌫'; erase.setAttribute('aria-label', 'erase'); erase.onclick = () => enter(0);
+$('#pad').append(erase);
+const size = () => G.fit(board.el, 9, 9, 106, 46);
+const nb = G.button('Notes', (b) => { noting = !noting; b.classList.toggle('on', noting); b.setAttribute('aria-pressed', noting); });
+nb.setAttribute('aria-pressed', 'false');
+G.button('Undo', undo);
+const lvb = G.button('Level', () => { lv = (lv + 1) % 3; fresh(); });
+G.button('New', fresh);
+
+setInterval(() => { if (grid && !over && !G.paused && !document.hidden) { secs++; paint(); if (secs % 10 === 0) G.save(data()); } }, 1000);
+
+G.init({
+  start(s) {
+    undoList = [];
+    if (valid(s)) {
+      ({ lv, sel, secs, solved } = s); puzzle = s.puzzle.slice(); grid = s.grid.slice(); notes = s.notes.slice();
+      over = grid.every((v, i) => v && !clashes(i));
+      paint();
+    } else { lv = 0; solved = 0; fresh(); }
+    size();
+  },
+  resize: size,
+  key(e) {
+    if (e.key >= '1' && e.key <= '9') enter(+e.key);
+    else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') enter(0);
+    else if (e.key === 'n') nb.click();
+    else if (e.key === 'u') undo();
+  },
+});
+</script>
+</body>
+</html>

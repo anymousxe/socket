@@ -1,0 +1,8 @@
+*.sh text eol=lf
+*.patch text eol=lf
+*.gn text eol=lf
+*.yml text eol=lf
+* text=auto
+*.svg text eol=lf
+*.png binary
+*.ico binary

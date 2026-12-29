@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Polarity</title>
+<style>
+/*<kit.css>*/
+:root{--bg:#000;--s1:#101012;--s2:#1a1a1d;--s3:#2a2a2f;--tx:#f4f4f2;--t2:#929297;--inv:#0b0b0b;color-scheme:dark}
+:root[data-theme=light]{--bg:#f1f1ee;--s1:#fafaf8;--s2:#fff;--s3:#dfdfda;--tx:#0b0b0b;--t2:#686863;--inv:#fff;color-scheme:light}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%;touch-action:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--tx);outline-offset:1px}
+svg{display:block;flex:none}
+header{flex:none;display:flex;align-items:flex-end;gap:14px;min-height:58px;padding:10px 16px 6px}
+h1{flex:1;min-width:0;font-size:22px;line-height:1;font-weight:800;letter-spacing:-.04em;padding-bottom:2px}
+.stat{text-align:right;font:600 17px/1.1 ui-monospace,Consolas,monospace;white-space:nowrap}
+.stat small{display:block;font-size:10px;font-weight:400;color:var(--t2)}
+main{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 8px}
+footer{flex:none;display:flex;justify-content:center;gap:6px;padding:6px 8px 10px;min-height:62px}
+.btn{min-width:44px;height:44px;padding:0 14px;border-radius:22px;background:var(--s2);font-weight:600;font-size:14px;white-space:nowrap}
+.btn:active{transform:scale(.93)}
+.btn.on,.btn.solid{background:var(--tx);color:var(--inv)}
+.btn:disabled{color:var(--t2);opacity:.55}
+.board{display:grid;justify-content:center;background:var(--s1);border-radius:14px;padding:5px;gap:var(--g,2px)}
+.cell{width:var(--c);height:var(--c);display:grid;place-items:center;background:var(--s2);border-radius:18%;overflow:hidden;position:relative}
+.cell svg{width:100%;height:100%}
+.note{min-height:20px;margin-top:8px;color:var(--t2);font:12px ui-monospace,Consolas,monospace;text-align:center}
+.dots{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' fill='%23808084'%3E%3Cpath d='M0 0h1v1H0zM2 2h1v1H2z'/%3E%3C/svg%3E")}
+#end{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding:10px}
+#end[hidden]{display:none}
+#end>div{width:100%;max-width:400px;background:var(--tx);color:var(--inv);border-radius:28px;padding:20px;animation:rise .35s cubic-bezier(.2,.9,.3,1)}
+#end h2{font-size:34px;line-height:1;font-weight:800;letter-spacing:-.045em}
+#end p{margin:8px 0 16px;font-size:14px}
+#end nav{display:flex;gap:8px}
+#end .btn{flex:1;background:var(--inv);color:var(--tx)}
+#end .btn.ghost{background:none;color:var(--inv);box-shadow:inset 0 0 0 2px var(--inv)}
+@keyframes rise{from{transform:translateY(40px);opacity:0}}
+.rm *{animation:none!important;transition:none!important}
+/*</kit.css>*/
+.board{--g:2px}
+.cell{border-radius:14%;background:var(--s3)}
+.cell svg{width:84%;height:84%}
+.cell.new svg{animation:flip .3s}
+.cell.can::after{content:"";width:22%;height:22%;border-radius:50%;box-shadow:inset 0 0 0 2px var(--t2)}
+.cell.last{box-shadow:inset 0 0 0 2px var(--tx)}
+@keyframes flip{from{transform:scaleX(.05)}}
+</style>
+</head>
+<body>
+<header><h1>Polarity</h1></header>
+<main><div class="note" aria-live="polite"></div><div id="end" hidden></div></main>
+<footer></footer>
+<script>
+/*<kit.js>*/
+// Shared by every game; pack.mjs copies it into each html file.
+const $ = (s) => document.querySelector(s);
+const G = (() => {
+  const top = window.parent === window;
+  const send = (type, extra) => { if (!top) window.parent.postMessage(Object.assign({ socketGame: 1, type }, extra), '*'); };
+  let hooks = {}, started = false, pending = null, timer = 0, last = 0, endBack = null;
+  const api = { paused: false, rm: false };
+
+  const flush = () => {
+    clearTimeout(timer); timer = 0;
+    if (pending === null) return;
+    const state = pending; pending = null; last = Date.now();
+    if (JSON.stringify(state).length < 20000) send('save', { state });
+  };
+  // At most one save every 400 ms, and always the newest one.
+  api.save = (state) => { pending = state; if (!timer) timer = setTimeout(flush, Math.max(0, 400 - (Date.now() - last))); };
+  api.score = (value, best) => send('score', { value, best });
+  api.buzz = (kind) => send('haptic', { kind: kind || 'light' });
+  api.exit = () => { flush(); send('exit'); };
+
+  api.int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  api.ints = (a, len, lo, hi) => Array.isArray(a) && a.length === len && a.every((v) => api.int(v, lo, hi));
+  api.shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  api.stat = (label, value) => {
+    let el = document.getElementById('s-' + label);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'stat'; el.id = 's-' + label;
+      el.append(document.createElement('small'), document.createElement('span'));
+      el.firstChild.textContent = label;
+      $('header').append(el);
+    }
+    el.lastChild.textContent = value;
+  };
+
+  api.button = (label, fn, cls) => {
+    const b = document.createElement('button');
+    b.className = 'btn ' + (cls || ''); b.textContent = label; b.onclick = () => fn(b);
+    $('footer').append(b);
+    return b;
+  };
+
+  // A board of buttons; arrows move between them, Enter and Space press them.
+  api.grid = (parent, cols, rows, press, label) => {
+    const el = document.createElement('div');
+    el.className = 'board';
+    el.style.gridTemplateColumns = `repeat(${cols},var(--c))`;
+    const cells = [];
+    for (let i = 0; i < cols * rows; i++) {
+      const b = document.createElement('button');
+      b.className = 'cell'; b.tabIndex = i ? -1 : 0;
+      b.setAttribute('aria-label', label ? label(i) : `row ${(i / cols | 0) + 1} column ${i % cols + 1}`);
+      b.onclick = () => { focusCell(i, false); press(i); };
+      el.append(b); cells.push(b);
+    }
+    const focusCell = (i, move) => { cells.forEach((c, k) => { c.tabIndex = k === i ? 0 : -1; }); if (move) cells[i].focus(); };
+    el.addEventListener('keydown', (e) => {
+      const i = cells.indexOf(document.activeElement), x = i % cols, y = i / cols | 0;
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (i < 0 || !d) return;
+      e.preventDefault();
+      focusCell((y + d[1] + rows) % rows * cols + (x + d[0] + cols) % cols, true);
+    });
+    parent.prepend(el);
+    return { el, cells };
+  };
+
+  // Largest square cell that lets cols x rows fit inside the stage.
+  api.fit = (el, cols, rows, reserve, max) => {
+    const m = $('main'), gap = parseFloat(getComputedStyle(el).rowGap) || 0;
+    const w = m.clientWidth - 16 - 10 - gap * (cols - 1), h = m.clientHeight - 12 - 10 - gap * (rows - 1) - (reserve || 0);
+    el.style.setProperty('--c', Math.max(16, Math.floor(Math.min(w / cols, h / rows, max || 64))) + 'px');
+  };
+
+  api.end = (title, text, label, again) => {
+    api.done();
+    const box = document.createElement('div'), h = document.createElement('h2'), p = document.createElement('p'), nav = document.createElement('nav');
+    h.textContent = title; p.textContent = text;
+    const mk = (t, fn, cls) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = t; b.onclick = fn; nav.append(b); return b; };
+    const go = mk(label, () => { api.done(); again(); }, '');
+    mk('Board', () => { api.done(); }, 'ghost');
+    mk('Unplug', api.exit, 'ghost');
+    box.append(h, p, nav);
+    const end = $('#end'); end.append(box); end.hidden = false;
+    endBack = document.activeElement;
+    go.focus({ preventScroll: true });
+  };
+  api.done = () => { const end = $('#end'); if (end.hidden) return; end.hidden = true; end.textContent = ''; if (endBack && endBack.isConnected) endBack.focus(); };
+
+  api.init = (h) => {
+    hooks = h;
+    const begin = (m) => {
+      started = true;
+      document.documentElement.dataset.theme = m.theme === 'light' ? 'light' : 'dark';
+      api.rm = !!m.reducedMotion;
+      document.body.classList.toggle('rm', api.rm);
+      api.done();
+      hooks.start(m.state && typeof m.state === 'object' ? m.state : null);
+      if (hooks.resize) hooks.resize();
+    };
+    window.addEventListener('message', (e) => {
+      const m = e.data;
+      if (e.source !== window.parent || !m || m.socketGame !== 1) return;
+      if (m.type === 'start') begin(m);
+      else if (m.type === 'pause') { api.paused = true; if (hooks.pause) hooks.pause(); flush(); }
+      else if (m.type === 'resume') { api.paused = false; if (hooks.resume) hooks.resume(); }
+    });
+    window.addEventListener('resize', () => { if (started && hooks.resize) hooks.resize(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { if (!$('#end').hidden) api.done(); else api.exit(); } else if (hooks.key && !e.ctrlKey && !e.metaKey) hooks.key(e);
+    });
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    send('ready');
+    setTimeout(() => { if (!started) begin({}); }, top ? 0 : 1500);
+  };
+  return api;
+})();
+/*</kit.js>*/
+/*<rules>*/
+// Board of 64: 0 empty, 1 you (moves first), -1 machine.
+function flips(b, i, who) {
+  if (b[i]) return [];
+  const out = [], x = i % 8, y = i >> 3;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    const run = [];
+    let a = x + dx, c = y + dy;
+    while (a >= 0 && a < 8 && c >= 0 && c < 8 && b[c * 8 + a] === -who) { run.push(c * 8 + a); a += dx; c += dy; }
+    if (run.length && a >= 0 && a < 8 && c >= 0 && c < 8 && b[c * 8 + a] === who) out.push(...run);
+  }
+  return out;
+}
+const legal = (b, who) => { const m = []; for (let i = 0; i < 64; i++) if (flips(b, i, who).length) m.push(i); return m; };
+function play(b, i, who) {
+  const n = b.slice();
+  for (const k of flips(b, i, who)) n[k] = who;
+  n[i] = who;
+  return n;
+}
+const start = () => { const b = Array(64).fill(0); b[27] = b[36] = -1; b[28] = b[35] = 1; return b; };
+const total = (b, who) => b.filter((v) => v === who).length;
+const WEIGHT = [
+  [120, -20, 20, 5], [-20, -40, -5, -5], [20, -5, 15, 3], [5, -5, 3, 3],
+];
+function score(b, who) {
+  let s = 0;
+  for (let i = 0; i < 64; i++) if (b[i]) { const x = i % 8, y = i >> 3; s += b[i] * who * WEIGHT[Math.min(y, 7 - y)][Math.min(x, 7 - x)]; }
+  return s + 8 * (legal(b, who).length - legal(b, -who).length);
+}
+function search(b, who, depth, a, z, passed) {
+  const moves = legal(b, who);
+  if (!moves.length) {
+    if (passed) return (total(b, who) - total(b, -who)) * 1000;
+    return -search(b, -who, depth, -z, -a, true);
+  }
+  if (depth <= 0) return score(b, who);
+  for (const m of moves) {
+    const v = -search(play(b, m, who), -who, depth - 1, -z, -a, false);
+    if (v >= z) return v;
+    if (v > a) a = v;
+  }
+  return a;
+}
+function choose(b, who, level, rand) {
+  const moves = legal(b, who);
+  if (!moves.length) return -1;
+  if (level === 0 && rand() < .35) return moves[rand() * moves.length | 0];
+  const empty = total(b, 0);
+  const depth = level === 2 ? (empty <= 9 ? 10 : 4) : level;
+  let best = -Infinity, pick = moves[0];
+  for (const m of moves) {
+    const v = -search(play(b, m, who), -who, depth, -Infinity, -best, false) + (level < 2 ? rand() * 6 : 0);
+    if (v > best) { best = v; pick = m; }
+  }
+  return pick;
+}
+/*</rules>*/
+const DISC = {
+  1: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#f4f4f2" stroke="#000" stroke-width="1"/><path d="M9 8v6M15 8v6" stroke="#000" stroke-width="2.400" stroke-linecap="round"/></svg>',
+  '-1': '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#000" stroke="#f4f4f2" stroke-width="1"/><circle cx="12" cy="12" r="5" fill="none" stroke="#f4f4f2" stroke-width="1.800"/></svg>',
+};
+const LEVELS = ['Low', 'Mid', 'High'];
+let b, turn = 1, lv = 1, wins = 0, last = -1, over = false, job = 0, board, changed = [];
+const data = () => ({ b, turn, lv, wins, last });
+
+function paint() {
+  const can = turn === 1 && !over ? legal(b, 1) : [];
+  board.cells.forEach((c, i) => {
+    const v = b[i];
+    c.className = 'cell' + (can.includes(i) ? ' can' : '') + (i === last ? ' last' : '') + (changed.includes(i) ? ' new' : '');
+    if (c.dataset.v !== String(v)) { c.dataset.v = v; c.innerHTML = v ? DISC[v] : ''; }
+    c.setAttribute('aria-label', `row ${(i >> 3) + 1} column ${i % 8 + 1}, ${v ? (v > 0 ? 'yours' : 'machine') : can.includes(i) ? 'can play' : 'empty'}`);
+  });
+  G.stat('You', total(b, 1)); G.stat('Them', total(b, -1)); G.stat('Level', LEVELS[lv]);
+}
+const say = (t) => { $('.note').textContent = t; };
+
+function finish() {
+  over = true;
+  const me = total(b, 1), them = total(b, -1);
+  if (me > them) { wins++; G.buzz('success'); }
+  G.score(me, wins); paint(); G.save(data());
+  say(`${me} to ${them}.`);
+  G.end(me > them ? 'Charged up' : me < them ? 'Drained' : 'Balanced', `${me} of yours, ${them} of theirs.`, 'Again', fresh);
+}
+function advance() {
+  if (!legal(b, 1).length && !legal(b, -1).length) return finish();
+  if (!legal(b, turn).length) { say(turn === 1 ? 'No move for you. The machine goes again.' : 'No move for it. Go again.'); turn = -turn; }
+  else say(turn === 1 ? 'You are the plugs. Tap a ring.' : 'Machine is thinking…');
+  paint();
+  if (turn === -1) machine();
+}
+function machine() {
+  const mine = ++job;
+  setTimeout(() => {
+    if (mine !== job) return;
+    if (G.paused) return machine();
+    put(choose(b, -1, lv, Math.random), -1);
+  }, 420);
+}
+function put(i, who) {
+  changed = [i, ...flips(b, i, who)];
+  b = play(b, i, who); last = i; turn = -who;
+  G.buzz(changed.length > 4 ? 'medium' : 'light');
+  advance();
+  if (!over) G.save(data());
+}
+function press(i) { if (!over && turn === 1 && flips(b, i, 1).length) put(i, 1); }
+function fresh() {
+  G.done(); job++;
+  b = start(); turn = 1; last = -1; over = false; changed = [];
+  advance(); G.save(data());
+}
+
+board = G.grid($('main'), 8, 8, press);
+const size = () => G.fit(board.el, 8, 8, 30, 50);
+const lvb = G.button('Level', () => { lv = (lv + 1) % 3; paint(); G.save(data()); });
+G.button('New', fresh);
+G.init({
+  start(s) {
+    job++; over = false; changed = [];
+    if (s && G.ints(s.b, 64, -1, 1) && (s.turn === 1 || s.turn === -1) && G.int(s.lv, 0, 2) && G.int(s.wins, 0, 1e6) && G.int(s.last, -1, 63)) {
+      ({ turn, lv, wins, last } = s); b = s.b.slice();
+      if (!legal(b, 1).length && !legal(b, -1).length) { over = true; say('Tap New for another.'); paint(); } else advance();
+    } else { lv = 1; wins = 0; fresh(); }
+    size();
+  },
+  resize: size,
+});
+</script>
+</body>
+</html>

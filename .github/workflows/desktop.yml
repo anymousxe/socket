@@ -1,0 +1,86 @@
+# Tests every change, and builds the Windows and Linux apps. A tag like v0.2.0 puts them in a draft release.
+name: Desktop
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, name: linux }
+          - { os: windows-2025, name: windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run: { working-directory: app, shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+      - name: Try the shell on a virtual screen
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            xvfb-run -a npm run test:shell
+          else npm run test:shell; fi
+
+      - name: Package
+        run: npx electron-builder --${{ matrix.name }} --publish never
+
+      - name: Install the package and open it
+        if: matrix.name == 'linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo apt-get install -y -qq ./release/*.deb imagemagick desktop-file-utils > /dev/null
+          desktop-file-validate /usr/share/applications/socket-browser.desktop
+          xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            socket-browser --user-data-dir=/tmp/socket-try > /tmp/socket.log 2>&1 & app=$!
+            sleep 12; import -window root "$RUNNER_TEMP/linux.png"
+            kill -0 $app && echo "still running" && kill $app' || { cat /tmp/socket.log; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        if: matrix.name == 'linux'
+        with: { name: linux-screenshot, path: '${{ runner.temp }}/linux.png' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: socket-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            app/release/Socket-*.*
+            app/release/latest*.yml
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { pattern: 'socket-*', merge-multiple: true, path: files }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd files && sha256sum Socket-* > SHA256SUMS-desktop.txt
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Socket ${TAG#v}" --notes "Being filled in."
+          gh release upload "$TAG" * --clobber --repo "$GITHUB_REPOSITORY"

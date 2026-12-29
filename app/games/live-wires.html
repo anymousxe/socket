@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Live Wires</title>
+<style>
+/*<kit.css>*/
+:root{--bg:#000;--s1:#101012;--s2:#1a1a1d;--s3:#2a2a2f;--tx:#f4f4f2;--t2:#929297;--inv:#0b0b0b;color-scheme:dark}
+:root[data-theme=light]{--bg:#f1f1ee;--s1:#fafaf8;--s2:#fff;--s3:#dfdfda;--tx:#0b0b0b;--t2:#686863;--inv:#fff;color-scheme:light}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%;touch-action:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--tx);outline-offset:1px}
+svg{display:block;flex:none}
+header{flex:none;display:flex;align-items:flex-end;gap:14px;min-height:58px;padding:10px 16px 6px}
+h1{flex:1;min-width:0;font-size:22px;line-height:1;font-weight:800;letter-spacing:-.04em;padding-bottom:2px}
+.stat{text-align:right;font:600 17px/1.1 ui-monospace,Consolas,monospace;white-space:nowrap}
+.stat small{display:block;font-size:10px;font-weight:400;color:var(--t2)}
+main{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 8px}
+footer{flex:none;display:flex;justify-content:center;gap:6px;padding:6px 8px 10px;min-height:62px}
+.btn{min-width:44px;height:44px;padding:0 14px;border-radius:22px;background:var(--s2);font-weight:600;font-size:14px;white-space:nowrap}
+.btn:active{transform:scale(.93)}
+.btn.on,.btn.solid{background:var(--tx);color:var(--inv)}
+.btn:disabled{color:var(--t2);opacity:.55}
+.board{display:grid;justify-content:center;background:var(--s1);border-radius:14px;padding:5px;gap:var(--g,2px)}
+.cell{width:var(--c);height:var(--c);display:grid;place-items:center;background:var(--s2);border-radius:18%;overflow:hidden;position:relative}
+.cell svg{width:100%;height:100%}
+.note{min-height:20px;margin-top:8px;color:var(--t2);font:12px ui-monospace,Consolas,monospace;text-align:center}
+.dots{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' fill='%23808084'%3E%3Cpath d='M0 0h1v1H0zM2 2h1v1H2z'/%3E%3C/svg%3E")}
+#end{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;padding:10px}
+#end[hidden]{display:none}
+#end>div{width:100%;max-width:400px;background:var(--tx);color:var(--inv);border-radius:28px;padding:20px;animation:rise .35s cubic-bezier(.2,.9,.3,1)}
+#end h2{font-size:34px;line-height:1;font-weight:800;letter-spacing:-.045em}
+#end p{margin:8px 0 16px;font-size:14px}
+#end nav{display:flex;gap:8px}
+#end .btn{flex:1;background:var(--inv);color:var(--tx)}
+#end .btn.ghost{background:none;color:var(--inv);box-shadow:inset 0 0 0 2px var(--inv)}
+@keyframes rise{from{transform:translateY(40px);opacity:0}}
+.rm *{animation:none!important;transition:none!important}
+/*</kit.css>*/
+.board{--g:2px}
+.cell{font:700 calc(var(--c)*.55)/1 ui-monospace,Consolas,monospace;border-radius:22%;background:var(--s3)}
+.cell.open{background:var(--s1);color:var(--tx)}
+.cell.boom{background:var(--tx);color:var(--inv)}
+</style>
+</head>
+<body>
+<header><h1>Live Wires</h1></header>
+<main><div class="note"></div><div id="end" hidden></div></main>
+<footer></footer>
+<script>
+/*<kit.js>*/
+// Shared by every game; pack.mjs copies it into each html file.
+const $ = (s) => document.querySelector(s);
+const G = (() => {
+  const top = window.parent === window;
+  const send = (type, extra) => { if (!top) window.parent.postMessage(Object.assign({ socketGame: 1, type }, extra), '*'); };
+  let hooks = {}, started = false, pending = null, timer = 0, last = 0, endBack = null;
+  const api = { paused: false, rm: false };
+
+  const flush = () => {
+    clearTimeout(timer); timer = 0;
+    if (pending === null) return;
+    const state = pending; pending = null; last = Date.now();
+    if (JSON.stringify(state).length < 20000) send('save', { state });
+  };
+  // At most one save every 400 ms, and always the newest one.
+  api.save = (state) => { pending = state; if (!timer) timer = setTimeout(flush, Math.max(0, 400 - (Date.now() - last))); };
+  api.score = (value, best) => send('score', { value, best });
+  api.buzz = (kind) => send('haptic', { kind: kind || 'light' });
+  api.exit = () => { flush(); send('exit'); };
+
+  api.int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  api.ints = (a, len, lo, hi) => Array.isArray(a) && a.length === len && a.every((v) => api.int(v, lo, hi));
+  api.shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  api.stat = (label, value) => {
+    let el = document.getElementById('s-' + label);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'stat'; el.id = 's-' + label;
+      el.append(document.createElement('small'), document.createElement('span'));
+      el.firstChild.textContent = label;
+      $('header').append(el);
+    }
+    el.lastChild.textContent = value;
+  };
+
+  api.button = (label, fn, cls) => {
+    const b = document.createElement('button');
+    b.className = 'btn ' + (cls || ''); b.textContent = label; b.onclick = () => fn(b);
+    $('footer').append(b);
+    return b;
+  };
+
+  // A board of buttons; arrows move between them, Enter and Space press them.
+  api.grid = (parent, cols, rows, press, label) => {
+    const el = document.createElement('div');
+    el.className = 'board';
+    el.style.gridTemplateColumns = `repeat(${cols},var(--c))`;
+    const cells = [];
+    for (let i = 0; i < cols * rows; i++) {
+      const b = document.createElement('button');
+      b.className = 'cell'; b.tabIndex = i ? -1 : 0;
+      b.setAttribute('aria-label', label ? label(i) : `row ${(i / cols | 0) + 1} column ${i % cols + 1}`);
+      b.onclick = () => { focusCell(i, false); press(i); };
+      el.append(b); cells.push(b);
+    }
+    const focusCell = (i, move) => { cells.forEach((c, k) => { c.tabIndex = k === i ? 0 : -1; }); if (move) cells[i].focus(); };
+    el.addEventListener('keydown', (e) => {
+      const i = cells.indexOf(document.activeElement), x = i % cols, y = i / cols | 0;
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (i < 0 || !d) return;
+      e.preventDefault();
+      focusCell((y + d[1] + rows) % rows * cols + (x + d[0] + cols) % cols, true);
+    });
+    parent.prepend(el);
+    return { el, cells };
+  };
+
+  // Largest square cell that lets cols x rows fit inside the stage.
+  api.fit = (el, cols, rows, reserve, max) => {
+    const m = $('main'), gap = parseFloat(getComputedStyle(el).rowGap) || 0;
+    const w = m.clientWidth - 16 - 10 - gap * (cols - 1), h = m.clientHeight - 12 - 10 - gap * (rows - 1) - (reserve || 0);
+    el.style.setProperty('--c', Math.max(16, Math.floor(Math.min(w / cols, h / rows, max || 64))) + 'px');
+  };
+
+  api.end = (title, text, label, again) => {
+    api.done();
+    const box = document.createElement('div'), h = document.createElement('h2'), p = document.createElement('p'), nav = document.createElement('nav');
+    h.textContent = title; p.textContent = text;
+    const mk = (t, fn, cls) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = t; b.onclick = fn; nav.append(b); return b; };
+    const go = mk(label, () => { api.done(); again(); }, '');
+    mk('Board', () => { api.done(); }, 'ghost');
+    mk('Unplug', api.exit, 'ghost');
+    box.append(h, p, nav);
+    const end = $('#end'); end.append(box); end.hidden = false;
+    endBack = document.activeElement;
+    go.focus({ preventScroll: true });
+  };
+  api.done = () => { const end = $('#end'); if (end.hidden) return; end.hidden = true; end.textContent = ''; if (endBack && endBack.isConnected) endBack.focus(); };
+
+  api.init = (h) => {
+    hooks = h;
+    const begin = (m) => {
+      started = true;
+      document.documentElement.dataset.theme = m.theme === 'light' ? 'light' : 'dark';
+      api.rm = !!m.reducedMotion;
+      document.body.classList.toggle('rm', api.rm);
+      api.done();
+      hooks.start(m.state && typeof m.state === 'object' ? m.state : null);
+      if (hooks.resize) hooks.resize();
+    };
+    window.addEventListener('message', (e) => {
+      const m = e.data;
+      if (e.source !== window.parent || !m || m.socketGame !== 1) return;
+      if (m.type === 'start') begin(m);
+      else if (m.type === 'pause') { api.paused = true; if (hooks.pause) hooks.pause(); flush(); }
+      else if (m.type === 'resume') { api.paused = false; if (hooks.resume) hooks.resume(); }
+    });
+    window.addEventListener('resize', () => { if (started && hooks.resize) hooks.resize(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { if (!$('#end').hidden) api.done(); else api.exit(); } else if (hooks.key && !e.ctrlKey && !e.metaKey) hooks.key(e);
+    });
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    send('ready');
+    setTimeout(() => { if (!started) begin({}); }, top ? 0 : 1500);
+  };
+  return api;
+})();
+/*</kit.js>*/
+/*<rules>*/
+const SIZES = [[8, 8, 9], [9, 12, 20], [10, 14, 30]];
+function around(i, w, h) {
+  const x = i % w, y = i / w | 0, out = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const a = x + dx, b = y + dy;
+    if ((dx || dy) && a >= 0 && b >= 0 && a < w && b < h) out.push(b * w + a);
+  }
+  return out;
+}
+// Wires are laid after the first tap, never on it or beside it.
+function lay(w, h, n, safe, rand) {
+  const keep = new Set([safe, ...around(safe, w, h)]), spots = [];
+  for (let i = 0; i < w * h; i++) if (!keep.has(i)) spots.push(i);
+  const live = Array(w * h).fill(0);
+  while (n-- > 0 && spots.length) live[spots.splice(rand() * spots.length | 0, 1)[0]] = 1;
+  return live;
+}
+const count = (live, i, w, h) => around(i, w, h).reduce((s, k) => s + live[k], 0);
+// view: 0 covered, 1 open, 2 taped. Returns false if a live wire was touched.
+function open(live, view, i, w, h) {
+  const todo = [i];
+  while (todo.length) {
+    const k = todo.pop();
+    if (view[k]) continue;
+    view[k] = 1;
+    if (live[k]) return false;
+    if (!count(live, k, w, h)) todo.push(...around(k, w, h));
+  }
+  return true;
+}
+const cleared = (live, view) => live.every((v, i) => v || view[i] === 1);
+/*</rules>*/
+const BOLT = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 3 6 13h5l-1 8 8-11h-5z"/></svg>';
+const TAPE = '<svg viewBox="0 0 24 24"><g transform="rotate(-35 12 12)"><rect x="4" y="8" width="16" height="8" fill="currentColor"/><path d="M8 8l-3 8M14 8l-3 8M20 8l-3 8" stroke="var(--s3)" stroke-width="2"/></g></svg>';
+let lv = 0, live = null, view, over = 0, secs = 0, best = [0, 0, 0], board, taping = false, hold = 0, held = false;
+
+const data = () => ({ lv, live, view, over, secs, best });
+const hud = () => {
+  const [, , n] = SIZES[lv];
+  G.stat('Wires', n - view.filter((v) => v === 2).length);
+  G.stat('Time', secs);
+};
+
+function build() {
+  if (board) board.el.remove();
+  const [w, h] = SIZES[lv];
+  board = G.grid($('main'), w, h, press);
+  board.cells.forEach((c, i) => {
+    c.addEventListener('pointerdown', (e) => {
+      held = false; clearTimeout(hold);
+      if (e.button === 2) { held = true; return tape(i); }
+      hold = setTimeout(() => { held = true; tape(i); }, 380);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((t) => c.addEventListener(t, () => clearTimeout(hold)));
+  });
+  size();
+}
+const size = () => { if (board) G.fit(board.el, SIZES[lv][0], SIZES[lv][1], 30, 46); };
+
+function paint() {
+  const [w, h] = SIZES[lv];
+  board.cells.forEach((c, i) => {
+    const v = view[i], n = v === 1 && live && !live[i] ? count(live, i, w, h) : 0;
+    const bad = live && live[i] && (v === 1 || (over === 2 && v !== 2));
+    c.className = 'cell' + (bad ? ' boom' : v === 1 ? ' open' : '');
+    const html = bad ? BOLT : v === 2 ? TAPE : n ? String(n) : '';
+    if (c.dataset.h !== html) { c.dataset.h = html; c.innerHTML = html; }
+    c.setAttribute('aria-label', `row ${(i / w | 0) + 1} column ${i % w + 1}, ${bad ? 'live wire' : v === 2 ? 'taped' : v ? n + ' near' : 'covered'}`);
+  });
+  hud();
+}
+
+function tape(i) {
+  if (over || view[i] === 1) return;
+  view[i] = view[i] ? 0 : 2;
+  G.buzz('medium'); paint(); G.save(data());
+}
+function press(i) {
+  if (held) { held = false; return; }
+  if (over) return;
+  if (taping && view[i] !== 1) return tape(i);
+  const [w, h, n] = SIZES[lv];
+  if (!live) live = lay(w, h, n, i, Math.random);
+  let ok = true;
+  if (view[i] === 1) { // tap a number with all its wires taped to open the rest
+    const near = around(i, w, h);
+    if (near.filter((k) => view[k] === 2).length !== count(live, i, w, h)) return;
+    near.forEach((k) => { if (!view[k]) ok = open(live, view, k, w, h) && ok; });
+  } else if (!view[i]) ok = open(live, view, i, w, h);
+  else return;
+  G.buzz('light');
+  if (!ok) finish(2); else if (cleared(live, view)) finish(1);
+  paint(); G.save(data());
+}
+function finish(how) {
+  over = how;
+  if (how === 1) {
+    if (!best[lv] || secs < best[lv]) best[lv] = Math.max(1, secs);
+    G.score(secs, best[lv]); G.buzz('success');
+    G.end('All safe', `Cleared in ${secs} s. Best here ${best[lv]} s.`, 'Again', fresh);
+  } else {
+    G.buzz('medium');
+    G.end('Zapped', 'That one was live.', 'Again', fresh);
+  }
+}
+function fresh() {
+  const [w, h] = SIZES[lv];
+  live = null; view = Array(w * h).fill(0); over = 0; secs = 0;
+  build(); paint();
+  $('.note').textContent = 'Numbers count live neighbours. Hold to tape.';
+  G.save(data());
+}
+function valid(s) {
+  if (!s || !G.int(s.lv, 0, 2) || !G.ints(s.best, 3, 0, 99999)) return false;
+  const [w, h] = SIZES[s.lv];
+  return G.ints(s.view, w * h, 0, 2) && (s.live === null || G.ints(s.live, w * h, 0, 1)) && G.int(s.over, 0, 2) && G.int(s.secs, 0, 99999);
+}
+
+setInterval(() => {
+  if (live && !over && !G.paused && !document.hidden) { secs++; hud(); if (secs % 5 === 0) G.save(data()); }
+}, 1000);
+
+const mode = G.button('Tape', (b) => { taping = !taping; b.classList.toggle('on', taping); b.setAttribute('aria-pressed', taping); });
+mode.setAttribute('aria-pressed', 'false');
+const names = ['Flat', 'House', 'Grid'];
+const lvb = G.button('Flat', (b) => { lv = (lv + 1) % 3; b.textContent = names[lv]; G.done(); fresh(); });
+G.button('New', () => { G.done(); fresh(); });
+
+G.init({
+  start(s) {
+    if (valid(s)) {
+      ({ lv, over, secs } = s); best = s.best.slice(); view = s.view.slice(); live = s.live && s.live.slice();
+      build(); paint();
+      $('.note').textContent = over ? 'Tap New for another' : 'Numbers count live neighbours. Hold to tape.';
+    } else { lv = 0; best = [0, 0, 0]; fresh(); }
+    lvb.textContent = names[lv];
+  },
+  resize: size,
+  key(e) {
+    if (e.key === 'f' || e.key === 't') { const i = board.cells.indexOf(document.activeElement); if (i >= 0) tape(i); }
+  },
+});
+</script>
+</body>
+</html>

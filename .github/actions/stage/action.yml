@@ -1,0 +1,86 @@
+name: Build stage
+description: Restore the tree, compile until the time budget runs out, then save it or publish the IPA
+
+inputs:
+  part:
+    description: Which part of the chain this is, starting at 1
+    required: true
+
+outputs:
+  finished:
+    description: "'true' once the IPA exists"
+    value: ${{ steps.build.outputs.finished }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare the runner
+      shell: bash
+      run: |
+        date +%s > "$RUNNER_TEMP/job-start"
+        bash engine/ci-free-disk.sh
+        command -v gtimeout >/dev/null || brew install coreutils
+        command -v zstd >/dev/null || brew install zstd
+
+    - name: Download the previous part
+      if: inputs.part != '1'
+      uses: actions/download-artifact@v8
+      with:
+        name: socket-state
+        path: ${{ github.workspace }}/state
+
+    - name: Unpack the previous part
+      if: inputs.part != '1'
+      shell: bash
+      run: |
+        zstd -d -c state/socket-state.tar.zst | tar -C "$HOME" -xf -
+        rm -rf state
+
+    - name: Compile
+      id: build
+      shell: bash
+      run: |
+        # 260 minutes from job start, which leaves 100 to pack and upload
+        left=$(( 260 * 60 - ($(date +%s) - $(cat "$RUNNER_TEMP/job-start")) ))
+        code=0
+        SOCKET_WORK="$HOME/socket-chromium" SOCKET_MIN_FREE_GB=90 SOCKET_BUILD_SECONDS="$left" \
+          bash engine/build-on-mac.sh || code=$?
+        df -h /
+        if [ "$code" -eq 0 ]; then
+          echo "finished=true" >> "$GITHUB_OUTPUT"
+        elif [ "$code" -eq 75 ]; then
+          echo "finished=false" >> "$GITHUB_OUTPUT"
+        else
+          exit "$code"
+        fi
+
+    - name: Publish the IPA
+      if: steps.build.outputs.finished == 'true'
+      shell: bash
+      run: cp "$HOME/socket-chromium/socket-unsigned.ipa" .
+
+    - name: Upload the IPA
+      if: steps.build.outputs.finished == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: socket-ipa
+        path: socket-unsigned.ipa
+
+    - name: Pack the half-built tree
+      if: steps.build.outputs.finished == 'false'
+      shell: bash
+      run: |
+        mkdir -p state
+        # pax keeps exact file times, so the next part does not recompile what is done
+        tar -C "$HOME" --format pax -cf - socket-chromium | zstd -T0 -3 -o state/socket-state.tar.zst
+        ls -lh state
+
+    - name: Save it for the next part
+      if: steps.build.outputs.finished == 'false'
+      uses: actions/upload-artifact@v7
+      with:
+        name: socket-state
+        path: state/socket-state.tar.zst
+        compression-level: 0
+        overwrite: true
+        retention-days: 2

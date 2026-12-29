@@ -1,0 +1,33 @@
+{
+  "name": "socket-browser",
+  "productName": "Socket",
+  "version": "0.2.0",
+  "description": "A small black and white browser",
+  "type": "module",
+  "main": "desktop/main.js",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "test": "node --test",
+    "test:shell": "electron test/shell/main.cjs",
+    "dist:win": "node build.mjs && electron-builder --win --publish never",
+    "dist:linux": "node build.mjs && electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "^2.20.3",
+    "electron-updater": "^6.8.11"
+  },
+  "homepage": "https://github.com/anymousxe/socket",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anymousxe/socket.git"
+  },
+  "license": "MIT",
+  "author": "Socket contributors <225951339+anymousxe@users.noreply.github.com>"
+}

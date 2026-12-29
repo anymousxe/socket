@@ -1,0 +1,109 @@
+# Builds the iPhone app on GitHub's free Macs (free while the repository is public) and uploads an
+# unsigned IPA. iloader signs it with a free Apple ID while installing.
+name: iPhone app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - app/**
+      - .github/workflows/ios-app.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    env:
+      XCODEGEN: 2.49.1
+      XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Build the interface
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: |
+          npm ci
+          npm run build
+          node ios/prepare.mjs
+
+      - name: Generate the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          cd ios
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+
+      - name: Build the app, unsigned
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild build \
+            -project ios/Socket.xcodeproj -scheme Socket -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+            | tee "$RUNNER_TEMP/device.log" | grep -E '(error|warning): |\*\* BUILD' || { tail -60 "$RUNNER_TEMP/device.log"; exit 1; }
+
+      - name: Package the IPA
+        run: |
+          app="$RUNNER_TEMP/device/Build/Products/Release-iphoneos/Socket.app"
+          for file in Socket Info.plist mobile.html host.js autoplay.js cookies.js Assets.car; do
+            test -f "$app/$file" || { echo "::error::$file is missing from the app"; exit 1; }
+          done
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$app" "$RUNNER_TEMP/ipa/Payload/Socket.app"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry Socket-unsigned.ipa Payload
+          ls -lh Socket-unsigned.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/ipa/Socket-unsigned.ipa
+          archive: false
+          if-no-files-found: error
+
+      # From here on the IPA is already uploaded; these steps show whether the app really runs.
+      - name: Smoke test on a simulator
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project ios/Socket.xcodeproj -scheme Socket -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/simulator" \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- \
+            > "$RUNNER_TEMP/simulator.log" || { tail -60 "$RUNNER_TEMP/simulator.log"; exit 1; }
+          phone=$(xcrun simctl list devices available | grep -E '^ +iPhone' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | tail -1)
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" "$RUNNER_TEMP/simulator/Build/Products/Debug-iphonesimulator/Socket.app"
+          SIMCTL_CHILD_SOCKET_SMOKE="$PWD/ios/smoke.js" xcrun simctl launch "$phone" app.socket.browser
+          report="$(xcrun simctl get_app_container "$phone" app.socket.browser data)/Documents/smoke.txt"
+          for _ in $(seq 60); do [ -s "$report" ] && break; sleep 3; done
+          xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/screen.png"
+          cat "$report"
+          grep -q '^OK ' "$report"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          path: ${{ runner.temp }}/screen.png
+          archive: false
+          if-no-files-found: ignore

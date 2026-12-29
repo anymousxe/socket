@@ -1,0 +1,50 @@
+appId: app.socket.browser
+productName: Socket
+copyright: Socket contributors
+directories: { output: release, buildResources: packaging }
+files:
+  - desktop/**/*.js
+  - desktop/preload.cjs
+  - '!desktop/*.test.js'
+  - core/**/*.js
+  - dist/desktop.html
+  - assets/icon.png
+  - package.json
+electronLanguages: [en-US]
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+publish: { provider: github, owner: anymousxe, repo: socket, releaseType: draft }
+win:
+  icon: assets/icon.ico
+  target:
+    - { target: nsis, arch: [x64] }
+    - { target: portable, arch: [x64] }
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  include: packaging/installer.nsh
+  artifactName: Socket-windows-setup.${ext}
+portable:
+  artifactName: Socket-windows-portable.${ext}
+linux:
+  icon: assets/icon-1024.png
+  executableName: socket-browser
+  category: Network
+  synopsis: A small black and white browser
+  maintainer: Socket contributors <225951339+anymousxe@users.noreply.github.com>
+  mimeTypes: [x-scheme-handler/http, x-scheme-handler/https]
+  desktop: { entry: { Name: Socket, GenericName: Web Browser, StartupWMClass: socket-browser } }
+  target:
+    - { target: AppImage, arch: [x64] }
+    - { target: deb, arch: [x64] }
+    - { target: rpm, arch: [x64] }
+    - { target: tar.gz, arch: [x64] }
+appImage: { artifactName: 'Socket-linux-x64.${ext}' }
+deb: { artifactName: 'Socket-linux-x64.${ext}' }
+rpm: { artifactName: 'Socket-linux-x64.${ext}' }
