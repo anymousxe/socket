@@ -101,6 +101,25 @@ private enum Chrome {
 
     static func command(_ name: String) { send(commands, "keyCommand_\(name)") }
 
+    /// BrowserViewController, one for normal tabs and perhaps one for private ones.
+    static let browsers = NSHashTable<UIViewController>.weakObjects()
+
+    /// Opens an empty tab. The keyboard command would also open the engine app's own search box, and
+    /// is ignored while a new-tab animation runs. Under Socket's window that animation may never end.
+    static func openTab() {
+        let open = NSSelectorFromString("openNewTabFromOriginPoint:focusOmnibox:inheritOpener:")
+        let animating = NSSelectorFromString("setInNewTabAnimation:")
+        let browser = browsers.allObjects.first { $0.viewIfLoaded?.window != nil } ?? browsers.allObjects.first
+        guard let browser, browser.responds(to: open), browser.responds(to: animating) else {
+            note("no browser to open a tab in, using the keyboard command")
+            return command("openNewRegularTab")
+        }
+        typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
+        typealias Open = @convention(c) (AnyObject, Selector, CGPoint, Bool, Bool) -> Void
+        unsafeBitCast(browser.method(for: animating), to: Set.self)(browser, animating, false)
+        unsafeBitCast(browser.method(for: open), to: Open.self)(browser, open, .zero, false, false)
+    }
+
     static func load(_ text: String) {
         let name = NSSelectorFromString("loadQuery:")
         guard let loader, loader.responds(to: name) else {
@@ -197,7 +216,7 @@ final class BlinkEngine: Engine {
     }
 
     private func waitUntil(_ ready: () -> Bool) async -> Bool {
-        for _ in 0..<40 {
+        for _ in 0..<120 {
             if ready() { return true }
             try? await Task.sleep(for: .milliseconds(30))
         }
@@ -209,7 +228,7 @@ final class BlinkEngine: Engine {
         let count = Chrome.tabCount
         let previous = EngineCalls.currentTab()
         active?.scripts.cancel()
-        Chrome.command("openNewRegularTab")
+        Chrome.openTab()
         let isOpen = await waitUntil {
             guard Chrome.tabCount > count else { return false }
             if !EngineCalls.isAvailable { return true }
@@ -220,6 +239,7 @@ final class BlinkEngine: Engine {
         // pages rely on them, switching over would mix tabs up, so then it is a failure.
         if !isOpen, Chrome.tabCount == count + 1, pages.isEmpty { EngineCalls.giveUp("the new tab could not be identified") }
         guard isOpen || (!EngineCalls.isAvailable && Chrome.tabCount > count) else {
+            note("no new tab: \(count) before, \(Chrome.tabCount) now, \(pages.count) pages, direct calls \(EngineCalls.isAvailable)")
             page.onEvent?(.failed(url: "", message: "Couldn’t open a browser tab."))
             return
         }
@@ -264,6 +284,7 @@ final class BlinkEngine: Engine {
         run {
             guard page.onEvent != nil else { return }
             guard await self.select(page) else {
+                note("cannot switch: \(Chrome.tabCount) tabs, \(self.pages.count) pages")
                 page.onEvent?(.failed(url: "", message: "Couldn’t switch browser tabs."))
                 return
             }
@@ -621,6 +642,11 @@ private enum Launcher {
             }
             return block
         }
+        after("BrowserViewController", "viewDidLoad") { controller in
+            guard let controller = controller as? UIViewController else { return }
+            Chrome.browsers.add(controller)
+            EngineCalls.tabSources.add(controller)
+        }
         after("BrowserViewController", "displayTabViewIfActive") { controller in
             if let source = controller as? NSObject { EngineCalls.tabSources.add(source) }
         }
@@ -697,7 +723,7 @@ private enum Launcher {
                 timer?.invalidate()
                 Chrome.window = under
                 // Leave exactly one engine tab, the unused one.
-                Chrome.command("openNewRegularTab")
+                Chrome.openTab()
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(500))
                     var tries = Chrome.tabCount
