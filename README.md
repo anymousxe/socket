@@ -13,7 +13,7 @@ site timers, page tools, games, and a wall socket that blinks at you.
 <a href="https://github.com/anymousxe/socket/releases/latest/download/Socket-linux-x64.deb"><img src="docs/get-linux-deb.svg" alt="Download the deb package" height="70"></a>
 <a href="https://github.com/anymousxe/socket/releases/latest/download/Socket-linux-x64.rpm"><img src="docs/get-linux-rpm.svg" alt="Download the rpm package" height="70"></a>
 <br>
-<a href="#iphone"><img src="docs/get-ios-blink.svg" alt="iPhone version on Blink, experimental" height="70"></a>
+<a href="#iphone"><img src="docs/get-ios-blink.svg" alt="iPhone version on Blink, being fixed" height="70"></a>
 <a href="#iphone"><img src="docs/get-ios.svg" alt="iPhone version on WebKit" height="70"></a>
 <a href="#android"><img src="docs/get-android.svg" alt="Android version, not started yet" height="70"></a>
 </p>
@@ -47,7 +47,7 @@ On a computer you also get split view, a <kbd>Ctrl</kbd> <kbd>K</kbd> command ba
 | **Windows 10, 11** | Chromium | Ready to use. 64-bit |
 | **Linux** | Chromium | Ready to use. 64-bit |
 | **iPhone, WebKit** | Apple's WebKit | Works. Every feature, normal speed |
-| **iPhone, Blink** | Chromium's Blink, no WebKit for web pages | Experimental. Slower, see below |
+| **iPhone, Blink** | Chromium's Blink | **Being fixed.** The app opens, but web pages do not load yet, so there is no download |
 | **Android** | | Not started |
 
 Windows may say it does not know the app, because it is not signed: **More info**, then **Run anyway**.
@@ -61,14 +61,15 @@ On Ubuntu and its relatives take the `.deb`; the AppImage can be stopped there b
 
 There is no App Store version. You install the file yourself with a tool such as [iloader](https://github.com/nab138/iloader):
 
-1. Get [`Socket-iphone-blink.ipa`](https://github.com/anymousxe/socket/releases/latest/download/Socket-iphone-blink.ipa) (iOS 26 or newer)
-   or [`Socket-iphone-webkit.ipa`](https://github.com/anymousxe/socket/releases/latest/download/Socket-iphone-webkit.ipa) (iOS 17 or newer).
+1. Get [`Socket-iphone-webkit.ipa`](https://github.com/anymousxe/socket/releases/latest/download/Socket-iphone-webkit.ipa) (iOS 17 or newer).
 2. Connect the phone, open iloader, sign in, choose **Import IPA**.
 3. On the phone, trust yourself under **Settings → General → VPN & Device Management**, and turn on Developer Mode if it asks.
 
 With a free Apple account the app has to be signed again every 7 days.
 
-### How the Blink version works
+### How the Blink version is meant to work
+
+**State:** an experiment. On a real iPhone the app starts and Socket takes over the screen, but web pages do not load yet.
 
 Browsers on the iPhone normally have to draw pages with Apple's WebKit. This one brings Chromium's Blink along instead.
 
@@ -79,7 +80,7 @@ Browsers on the iPhone normally have to draw pages with Apple's WebKit. This one
 - Private tabs still use WebKit, in a session that is thrown away.
 
 What that costs: heavy sites are slow, and web pages are **not sandboxed** from the app.
-**Do not use the Blink version for banking or accounts that matter.** The WebKit version does not have this problem.
+That will stay true once pages load, so it will never be the version for banking. The WebKit version does not have this problem.
 
 ## Android
 
