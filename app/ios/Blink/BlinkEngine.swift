@@ -72,8 +72,23 @@ private func send(_ target: AnyObject?, _ selector: String) {
 /// What the engine app has told us so far.
 @MainActor
 private enum Chrome {
-    static weak var commands: NSObject? // KeyCommandsProvider
-    static weak var loader: NSObject? // LocationBarMediator
+    /// The engine app always makes two browsers, a normal and a private one, and the private one is made
+    /// last. Everything here has to come from the normal one: the other never has a tab.
+    static let browsers = NSHashTable<UIViewController>.weakObjects() // BrowserViewController
+    static let loaders = NSHashTable<NSObject>.weakObjects() // LocationBarMediator
+
+    static var browser: UIViewController? { browsers.allObjects.first { flag("_isOffTheRecord", of: $0) == false } }
+    static var loader: NSObject? { loaders.allObjects.first { flag("_isIncognito", of: $0) == false } }
+    /// KeyCommandsProvider
+    static var commands: NSObject? {
+        guard let browser, let slot = class_getInstanceVariable(type(of: browser), "_keyCommandsProvider") else { return nil }
+        return object_getIvar(browser, slot) as? NSObject
+    }
+
+    private static func flag(_ name: String, of object: NSObject) -> Bool? {
+        guard let slot = class_getInstanceVariable(type(of: object), name) else { return nil }
+        return Unmanaged.passUnretained(object).toOpaque().load(fromByteOffset: ivar_getOffset(slot), as: UInt8.self) != 0
+    }
     static var window: UIWindow?
     static var onURL: ((String, String?) -> Void)?
     static var onHistory: ((Bool, Bool) -> Void)?
@@ -101,15 +116,11 @@ private enum Chrome {
 
     static func command(_ name: String) { send(commands, "keyCommand_\(name)") }
 
-    /// BrowserViewController, one for normal tabs and perhaps one for private ones.
-    static let browsers = NSHashTable<UIViewController>.weakObjects()
-
     /// Opens an empty tab. The keyboard command would also open the engine app's own search box, and
     /// is ignored while a new-tab animation runs. Under Socket's window that animation may never end.
     static func openTab() {
         let open = NSSelectorFromString("openNewTabFromOriginPoint:focusOmnibox:inheritOpener:")
         let animating = NSSelectorFromString("setInNewTabAnimation:")
-        let browser = browsers.allObjects.first { $0.viewIfLoaded?.window != nil } ?? browsers.allObjects.first
         guard let browser, browser.responds(to: open), browser.responds(to: animating) else {
             note("no browser to open a tab in, using the keyboard command")
             return command("openNewRegularTab")
@@ -622,17 +633,8 @@ private enum Launcher {
     static var timer: Timer?
 
     static func installHooks() {
-        afterPointer("LocationBarMediator", "setTemplateURLService:") { Chrome.loader = $0 as? NSObject }
-        hook("KeyCommandsProvider", "initWithBrowser:") { original, name in
-            typealias Call = @convention(c) (UnsafeMutableRawPointer, Selector, UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer?
-            let block: @convention(block) (UnsafeMutableRawPointer, UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer? = { me, browser in
-                let made = unsafeBitCast(original, to: Call.self)(me, name, browser)
-                if let made {
-                    Chrome.commands = Unmanaged<AnyObject>.fromOpaque(made).takeUnretainedValue() as? NSObject
-                }
-                return made
-            }
-            return block
+        afterPointer("LocationBarMediator", "setTemplateURLService:") {
+            if let loader = $0 as? NSObject { Chrome.loaders.add(loader) }
         }
         hook("LocationBarSteadyViewMediator", "setConsumer:") { original, name in
             typealias Call = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
@@ -744,7 +746,7 @@ private enum Launcher {
                     top.makeKeyAndVisible()
                     window = top
                     Cover.lift(after: 0.7) // time for the interface to draw
-                    note("Socket is on screen")
+                    note("Socket is on screen, \(Chrome.browsers.count) browsers, \(Chrome.loaders.count) loaders, \(Chrome.tabCount) tabs")
                 }
             }
         }
